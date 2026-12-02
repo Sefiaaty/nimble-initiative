@@ -147,11 +147,11 @@ export function createWeather(cv) {
     const gust = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(t * 0.37) * Math.sin(t * 0.83 + 0.6));
     const dir = 1; // blowing left to right
     // thick, warm air, worse in the gusts
-    cx.fillStyle = `rgba(150,102,56,${(0.26 + 0.16 * gust) * amt})`; cx.fillRect(0, 0, W, H);
+    cx.fillStyle = `rgba(150,102,56,${(0.1 + 0.08 * gust) * amt})`; cx.fillRect(0, 0, W, H);
     // rolling clouds of dust at two depths
     const tile = 128 * 7 * S;
     // stretched along the wind, so they read as sheets of blowing dust, not blobs
-    [[dust[0], 150, 0.5, 1], [dust[1], 300, 0.38, 0.6]].forEach(([img, sp, al, sc]) => {
+    [[dust[0], 150, 0.24, 1], [dust[1], 300, 0.17, 0.6]].forEach(([img, sp, al, sc]) => {
       const sw = tile * sc * 2.6, sh = tile * sc * 0.7;
       const ox = ((t * sp * S * dir) % sw + sw) % sw, oy = ((t * sp * 0.05 * S) % sh + sh) % sh;
       cx.globalAlpha = al * amt * gust;
@@ -159,7 +159,7 @@ export function createWeather(cv) {
     });
     cx.globalAlpha = 1;
     // grit streaking past
-    const n = Math.round(900 * amt * Math.min(1.4, W / 1400));
+    const n = Math.round(550 * amt * Math.min(1.4, W / 1400));
     while (grit.length < n) grit.push(newGrit(false, dir));
     if (grit.length > n) grit.length = n;
     cx.lineCap = "round";
@@ -168,13 +168,13 @@ export function createWeather(cv) {
       g.x += sp * dir * dt; g.y += (40 + Math.sin(t * 3 + g.wob) * 60) * S * g.z * dt;
       if (g.x > W + 90 || g.x < -90 || g.y > H + 20) { Object.assign(g, newGrit(true, dir)); continue; }
       const len = sp * 0.012 * (0.4 + g.z);
-      cx.strokeStyle = `rgba(${Math.round(196 + 30 * light)},${Math.round(150 + 10 * light)},100,${(0.06 + 0.32 * g.z * g.z) * amt})`;
+      cx.strokeStyle = `rgba(${Math.round(196 + 30 * light)},${Math.round(150 + 10 * light)},100,${(0.05 + 0.24 * g.z * g.z) * amt})`;
       cx.lineWidth = (0.5 + 1.2 * g.z * g.z) * S;
       cx.beginPath(); cx.moveTo(g.x, g.y); cx.lineTo(g.x - len * dir, g.y - len * 0.05); cx.stroke();
     }
     // the edges of the world disappear
     const vg = cx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.25, W / 2, H * 0.55, Math.max(W, H) * 0.75);
-    vg.addColorStop(0, "rgba(160,112,62,0)"); vg.addColorStop(1, `rgba(160,112,62,${0.5 * amt * gust})`);
+    vg.addColorStop(0, "rgba(160,112,62,0)"); vg.addColorStop(1, `rgba(160,112,62,${0.28 * amt * gust})`);
     cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
   }
 

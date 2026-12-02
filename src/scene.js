@@ -2,7 +2,7 @@
 // mode=full is the backdrop itself; mode=pill is the GM's small "scene is live" bar while peeking.
 import OBR from "@owlbear-rodeo/sdk";
 import { ID, SCENE_KEY, PEEK_KEY, SCENE_CH, sceneOf, isVideo, todOf, todLook } from "./common.js";
-import { startCamp, updateCamp, stopCamp, hookCamp } from "./camp.js";
+import { startCamp, updateCamp, stopCamp, hookCamp, campStateOf } from "./camp.js";
 const campEl = document.getElementById("camp");
 
 const qs = new URLSearchParams(location.search);
@@ -93,6 +93,7 @@ function renderFull(md) {
   const sc = sceneOf(md);
   document.body.classList.toggle("out", !sc.on);
   document.body.classList.toggle("camp", sc.on && sc.camp);
+  document.body.classList.toggle("campout", sc.on && sc.camp && campStateOf(md).out);
   if (!sc.on) return;
   showMedia(sc);
   showCaption(sc);

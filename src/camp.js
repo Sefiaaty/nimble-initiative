@@ -1,15 +1,16 @@
 // Make Camp: night falls over the scene backdrop, the party cards glide up from the bar into a ring,
 // and the fire is heard rather than seen. Runs inside the main slice of the scene backdrop (scene.js).
-// Everyone: poke the fire (embers drift up from the bottom of the screen). No sound.
-// GM: drag the cards anywhere; something in the dark, flare, dawn. Positions only last while the camp does.
+// Everyone: poke the fire (embers drift up from the bottom of the screen), blow it out (the screen goes dark
+// until someone strikes the flint), burn a note (everyone reads it as it burns), pass the waterskin. No sound.
+// GM: drag the cards anywhere; something in the dark, flare, eyes in the dark, dawn. Positions only last while the camp does.
 import OBR from "@owlbear-rodeo/sdk";
-import { TALK_CH, CAMP_CH, SCENE_KEY, partyOf, barLayout, directLink } from "./common.js";
+import { TALK_CH, CAMP_CH, CAMPSTATE_KEY, SCENE_KEY, partyOf, barLayout, directLink } from "./common.js";
 import { CLASS_ICONS, SUBCLASS_ICONS } from "./classIcons.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const rand = (a, b) => a + Math.random() * (b - a);
 
-let root = null, cv = null, cx = null, ring = null, ctl = null;
+let root = null, cv = null, cx = null, ring = null, ctl = null, acts = null, noteForm = null, notesEl = null, skinEl = null, hintEl = null, toastEl = null;
 let me = { id: "", role: "PLAYER" };
 let md = {};
 let W = 0, H = 0, S = 1;
@@ -21,7 +22,27 @@ const embers = [];
 let emberSprite = null;
 const seats = new Map(); // url -> { el, card, pid, home, spot }
 const talking = new Map(); // pid -> last time heard
-let lastPoke = 0;
+let lastPoke = 0, lastNote = 0, lastBlow = 0;
+// shared camp state (room metadata, so late joiners and every slice of the backdrop agree)
+let st = { out: false, skin: "" };
+let outAmt = 0; // how dark the screen is: 0 lit, 1 the fire is out
+const smoke = [];
+const eyes = [];
+let smokeSprite = null;
+let picking = false, noteOpen = false;
+const SKIN_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M30 7c-1 4-3 6-3 9" fill="none" stroke="#5b3a1e" stroke-width="2.5" stroke-linecap="round"/><path d="M26 15h12l-1 5c9 4 15 13 15 23 0 10-8 16-20 16S12 53 12 43c0-10 6-19 15-23z" fill="#9a6538" stroke="#3b2414" stroke-width="2.5" stroke-linejoin="round"/><path d="M25 10h14v6H25z" fill="#5f3c1f" stroke="#3b2414" stroke-width="2" stroke-linejoin="round"/><path d="M17 38c6 4 24 4 30 0" fill="none" stroke="#3b2414" stroke-width="2" opacity=".65"/><path d="M19 46c5 3 21 3 26 0" fill="none" stroke="#3b2414" stroke-width="1.6" opacity=".45"/><ellipse cx="24" cy="31" rx="4" ry="7" fill="#d09a62" opacity=".55"/></svg>`;
+
+export function campStateOf(m) {
+  const sc = m[SCENE_KEY] || {};
+  const s = m[CAMPSTATE_KEY] || {};
+  return s.at && s.at === sc.at ? { out: !!s.out, skin: s.skin || "" } : { out: false, skin: "" };
+}
+async function setState(patch) {
+  const live = await OBR.room.getMetadata();
+  const sc = live[SCENE_KEY] || {};
+  if (!sc.on || !sc.camp) return;
+  await OBR.room.setMetadata({ [CAMPSTATE_KEY]: { ...campStateOf(live), ...patch, at: sc.at } });
+}
 let drag = null; // { u, el, dx, dy }
 
 // ---------- layout ----------
@@ -128,7 +149,7 @@ function goHome() {
 
 // ---------- the GM moves cards around ----------
 function onDown(e) {
-  if (me.role !== "GM") return;
+  if (me.role !== "GM" || picking) return;
   const el = e.target.closest(".seat");
   if (!el) return;
   e.preventDefault();
@@ -162,8 +183,23 @@ function burst(n, wide = 0.6) {
   }
 }
 
+function burstAt(x, y, n, spread = 30) {
+  for (let i = 0; i < n; i++) {
+    embers.push({ x: x + rand(-spread, spread), y: y + rand(-6, 6), vx: rand(-30, 30) * S, vy: -rand(60, 170) * S, life: rand(1.2, 2.6), age: 0, size: rand(1.2, 2.6) * S, sway: rand(0, 6.28) });
+  }
+}
+function puff(n) {
+  for (let i = 0; i < n; i++) {
+    smoke.push({ x: W / 2 + rand(-W * 0.12, W * 0.12), y: H + rand(0, 60), vx: rand(-14, 14) * S, vy: -rand(40, 90) * S, life: rand(3.5, 6), age: rand(0, 0.6), size: rand(90, 170) * S });
+  }
+}
+
 function step(dt, now) {
-  if (fire.until && now > fire.until) { fire.until = 0; fire.target = fire.dawn ? 0.15 : 1; fire.dark = 0; }
+  if (fire.until && now > fire.until) { fire.until = 0; fire.target = fire.dawn ? 0.15 : st.out ? 0 : 1; fire.dark = 0; }
+  const want = st.out && !fire.dawn ? 1 : 0;
+  outAmt += (want - outAmt) * Math.min(1, dt * (want > outAmt ? 1.6 : 0.9));
+  for (const m of smoke) { m.age += dt; m.x += (m.vx + Math.sin(m.age * 0.8) * 10 * S) * dt; m.y += m.vy * dt; }
+  for (let i = smoke.length - 1; i >= 0; i--) if (smoke[i].age > smoke[i].life) smoke.splice(i, 1);
   fire.heat += (fire.target - fire.heat) * Math.min(1, dt * (fire.heat < fire.target ? 1.3 : 0.9));
   if (Math.random() < 0.7 * fire.heat * dt) burst(1, 0.5); // a slow trickle while the fire burns
   for (const e of embers) { e.age += dt; e.vy *= 0.995; e.x += (e.vx + Math.sin(e.age * 2.4 + e.sway) * 34 * S) * dt; e.y += e.vy * dt; }
@@ -189,6 +225,22 @@ function draw(now) {
   const gl = cx.createRadialGradient(W / 2, H + 60 * S, 0, W / 2, H + 60 * S, H * 0.75 * Math.min(1.6, 0.6 + 0.4 * h));
   gl.addColorStop(0, `rgba(255,140,50,${0.26 * Math.min(1.6, h) * flick})`); gl.addColorStop(0.55, `rgba(255,100,30,${0.08 * Math.min(1.6, h)})`); gl.addColorStop(1, "rgba(0,0,0,0)");
   cx.fillStyle = gl; cx.fillRect(0, 0, W, H);
+  cx.globalCompositeOperation = "source-over";
+  // the fire is out: almost black, with a little cold moonlight from above
+  if (outAmt > 0.002) {
+    cx.fillStyle = `rgba(2,3,10,${0.92 * outAmt})`; cx.fillRect(0, 0, W, H);
+    const mg = cx.createRadialGradient(W * 0.5, -H * 0.25, 0, W * 0.5, -H * 0.25, H * 1.15);
+    mg.addColorStop(0, `rgba(130,150,210,${0.12 * outAmt})`); mg.addColorStop(1, "rgba(0,0,0,0)");
+    cx.fillStyle = mg; cx.fillRect(0, 0, W, H);
+  }
+  for (const m of smoke) {
+    const t = m.age / m.life;
+    cx.globalAlpha = Math.max(0, Math.min(1, t * 4)) * (1 - t) * 0.5;
+    const s = m.size * (0.6 + t);
+    cx.drawImage(smokeSprite, m.x - s / 2, m.y - s / 2, s, s);
+  }
+  cx.globalAlpha = 1;
+  cx.globalCompositeOperation = "lighter";
   for (const e of embers) {
     const t = e.age / e.life;
     cx.globalAlpha = Math.max(0, Math.min(1, (1 - t) * 1.4)) * (0.6 + 0.4 * Math.sin(e.age * 18 + e.sway));
@@ -196,12 +248,31 @@ function draw(now) {
     cx.drawImage(emberSprite, e.x - s / 2, e.y - s / 2, s, s);
   }
   cx.globalAlpha = 1;
+  drawEyes(now);
   cx.globalCompositeOperation = "source-over";
   // talking cards light up, like on the bar
   const t = Date.now();
   for (const s of seats.values()) {
     const on = s.pid && talking.has(s.pid) && t - talking.get(s.pid) < 2500;
     if (s.card.classList.contains("talk") !== !!on) s.card.classList.toggle("talk", !!on);
+  }
+}
+
+// two eyes in the treeline: fade in, blink once, fade out
+function drawEyes(now) {
+  for (let i = eyes.length - 1; i >= 0; i--) {
+    const e = eyes[i], t = (now - e.t0) / 1000;
+    if (t > 4.2) { eyes.splice(i, 1); continue; }
+    const a = t < 0.9 ? t / 0.9 : t > 3.4 ? Math.max(0, 1 - (t - 3.4) / 0.8) : 1;
+    const lid = t > 2.0 && t < 2.18 ? 0.12 : 1; // the blink
+    for (const dx of [-e.gap / 2, e.gap / 2]) {
+      const x = e.x + dx, r = 3.2 * S;
+      const g = cx.createRadialGradient(x, e.y, 0, x, e.y, 16 * S);
+      g.addColorStop(0, `rgba(230,255,150,${0.5 * a * lid})`); g.addColorStop(1, "rgba(0,0,0,0)");
+      cx.fillStyle = g; cx.fillRect(x - 16 * S, e.y - 16 * S, 32 * S, 32 * S);
+      cx.fillStyle = `rgba(245,255,190,${0.95 * a})`;
+      cx.beginPath(); cx.ellipse(x, e.y, r * 1.3, r * lid, 0, 0, Math.PI * 2); cx.fill();
+    }
   }
 }
 
@@ -219,6 +290,7 @@ function loop() {
 function onCamp(d) {
   const now = performance.now();
   if (d.k === "poke") {
+    if (st.out) return;
     burst(34);
     fire.heat = Math.min(2.4, fire.heat + 0.5);
     const s = [...seats.values()].find((x) => x.pid && x.pid === d.pid);
@@ -233,10 +305,135 @@ function onCamp(d) {
     const rise = () => { if (!running) return; fire.dawn = Math.min(1, (performance.now() - t0) / 2500); if (fire.dawn < 1) requestAnimationFrame(rise); };
     rise();
     setTimeout(goHome, 900);
+    hideSkin();
+  } else if (d.k === "eyes") {
+    eyes.push({ x: d.x * W, y: d.y * H, gap: 26 * S, t0: now });
+  } else if (d.k === "note" && d.text) {
+    burnNote(d);
   }
 }
 
-function send(k) { OBR.broadcast.sendMessage(CAMP_CH, { k, pid: me.id, at: Date.now() }, { destination: "ALL" }).catch(() => {}); }
+const seatOf = (pid) => [...seats.values()].find((x) => x.pid && x.pid === pid);
+function glow(s, cls) {
+  if (!s) return;
+  s.card.classList.remove(cls); void s.card.offsetWidth; s.card.classList.add(cls);
+}
+
+// ---------- the fire goes out / comes back ----------
+function blownOut() {
+  fire.target = 0; fire.until = 0; fire.dark = 0;
+  fire.heat = Math.min(fire.heat, 0.5);
+  puff(16);
+}
+function relit() {
+  fire.heat = 0.08; fire.target = 1; fire.until = 0;
+  burstAt(W / 2, H - 10, 26, W * 0.08);
+}
+
+// ---------- burn a note ----------
+function burnNote(d) {
+  const s = seatOf(d.pid);
+  glow(s, "poked");
+  const from = s && s.spot ? { x: s.spot.x, y: s.spot.y } : { x: W / 2, y: H * 0.35 };
+  const to = { x: W / 2 + rand(-50, 50), y: H * 0.5 }; // the middle of the ring
+  const tilt = rand(-7, 7);
+  const el = document.createElement("div");
+  el.className = "paper";
+  el.innerHTML = `<div class="sheet"><span></span></div><div class="edge"></div>`;
+  el.querySelector("span").textContent = d.text;
+  el.style.left = to.x + "px"; el.style.top = to.y + "px";
+  notesEl.appendChild(el);
+  const base = "translate(-50%,-50%)";
+  el.animate([
+    { transform: `translate(${from.x - to.x}px,${from.y - to.y}px) ${base} scale(.35) rotate(${-tilt * 3}deg)`, opacity: 0 },
+    { offset: 0.2, opacity: 1 },
+    { transform: `${base} scale(1) rotate(${tilt}deg)`, opacity: 1 },
+  ], { duration: 1500, easing: "cubic-bezier(.25,.75,.3,1)", fill: "forwards" });
+  // time to read it, then it catches from the bottom and burns away
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    const sheet = el.querySelector(".sheet"), edge = el.querySelector(".edge");
+    const dur = 2600;
+    sheet.animate([{ clipPath: "inset(0 0 0 0)", filter: "none" }, { offset: 0.3, filter: "sepia(.5) brightness(.9)" }, { clipPath: "inset(0 0 100% 0)", filter: "sepia(1) brightness(.55)" }], { duration: dur, easing: "linear", fill: "forwards" });
+    edge.animate([{ top: "100%", opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.9, opacity: 1 }, { top: "0%", opacity: 0 }], { duration: dur, easing: "linear", fill: "forwards" });
+    fire.heat = Math.min(2.4, fire.heat + 0.35);
+    const t0 = performance.now();
+    const sparks = setInterval(() => {
+      const k = (performance.now() - t0) / dur;
+      if (k >= 1 || !el.isConnected) { clearInterval(sparks); return; }
+      const r = el.getBoundingClientRect(), rr = root.getBoundingClientRect();
+      burstAt(r.left - rr.left + r.width / 2, r.top - rr.top + r.height * (1 - k), 3, r.width * 0.4);
+    }, 90);
+    setTimeout(() => el.remove(), dur + 200);
+  }, 1500 + 2800);
+}
+
+// ---------- the waterskin ----------
+function holder() {
+  if (st.skin && seats.has(st.skin)) return st.skin;
+  return seats.keys().next().value || "";
+}
+function canPass() {
+  if (me.role === "GM") return true;
+  const s = seats.get(holder());
+  return !!(s && s.pid && s.pid === me.id);
+}
+function placeSkin(hop) {
+  if (!skinEl) return;
+  const u = holder(), s = seats.get(u);
+  if (!s || !s.spot) { skinEl.style.opacity = "0"; return; }
+  const sz = Math.round(46 * Math.max(0.8, S));
+  skinEl.style.width = skinEl.style.height = sz + "px";
+  skinEl.style.left = (s.spot.x + s.spot.w * 0.34) + "px";
+  skinEl.style.top = (s.spot.y + s.spot.h * 0.36) + "px";
+  skinEl.style.opacity = "1";
+  skinEl.classList.toggle("mine", canPass());
+  if (hop) skinEl.animate([{ transform: "translate(-50%,-50%)" }, { transform: "translate(-50%,-50%) translateY(-90px) rotate(-25deg) scale(1.15)", offset: 0.45 }, { transform: "translate(-50%,-50%)" }], { duration: 1300, easing: "ease-in-out" });
+}
+function hideSkin() { if (skinEl) skinEl.style.opacity = "0"; }
+function setPicking(v) {
+  picking = v && canPass();
+  root.classList.toggle("picking", picking);
+  if (hintEl) hintEl.classList.toggle("in", picking);
+  for (const [u, s] of seats) s.el.classList.toggle("self", picking && u === holder());
+  renderCtl();
+}
+function passTo(u) {
+  setPicking(false);
+  if (!u || u === holder()) return;
+  setState({ skin: u });
+}
+let toastT = 0;
+function toast(text) {
+  if (!toastEl) return;
+  toastEl.textContent = text;
+  toastEl.classList.add("in");
+  clearTimeout(toastT);
+  toastT = setTimeout(() => toastEl.classList.remove("in"), 3200);
+}
+
+// the shared state changed (or just arrived)
+function applyState(first) {
+  const s = campStateOf(md);
+  const prevHolder = holder();
+  if (!first && s.out !== st.out) { st.out = s.out; if (s.out) blownOut(); else relit(); }
+  st = s;
+  if (first) { outAmt = st.out ? 1 : 0; if (st.out) { fire.heat = 0; fire.target = 0; } }
+  root.classList.toggle("out", st.out);
+  const now = holder();
+  const moved = !first && prevHolder && now !== prevHolder;
+  placeSkin(moved);
+  if (moved) {
+    const p = partyOf(md).members;
+    const a = (p[prevHolder] || {}).name || "Someone", b = (p[now] || {}).name || "someone";
+    toast(`${a} passes the waterskin to ${b}.`);
+    glow(seats.get(now), "handed");
+  }
+  if (picking && !canPass()) setPicking(false);
+  renderCtl();
+}
+
+function send(k, extra) { OBR.broadcast.sendMessage(CAMP_CH, { k, pid: me.id, at: Date.now(), ...extra }, { destination: "ALL" }).catch(() => {}); }
 
 function poke() {
   const now = Date.now();
@@ -247,9 +444,35 @@ function poke() {
 }
 
 function renderCtl() {
+  if (!acts) return;
   const gm = me.role === "GM";
-  ctl.innerHTML = `<button class="poke" data-c="poke" title="Poke the fire with a stick">🪵 Poke the fire</button>
-    ${gm ? `<div class="lev"><button data-c="dark" title="The fire gutters and the dark closes in">🌑 Something in the dark</button><button data-c="flare" title="The fire roars up">🔥 Flare</button><button class="dawn" data-c="dawn" title="Morning comes: the camp fades back to the map">🌅 Dawn</button></div>` : ""}`;
+  const fireBtns = st.out
+    ? `<button class="poke" data-c="light" title="Strike the flint and bring the fire back for everyone">🔥 Strike the flint</button>`
+    : `<button class="poke" data-c="poke" title="Poke the fire with a stick">🪵 Poke the fire</button><button data-c="blow" title="Blow the fire out: the camp goes dark for everyone until someone lights it again">💨 Blow it out</button>`;
+  const skin = canPass() ? `<button class="skinbtn${picking ? " on" : ""}" data-c="skin" title="Pass the waterskin to someone">${picking ? "✖ Keep it" : "💧 Pass the waterskin"}</button>` : "";
+  acts.innerHTML = `${fireBtns}<button class="${noteOpen ? "on" : ""}" data-c="note" title="Write something and toss it in the fire. Everyone reads it as it burns.">📜 Burn a note</button>${skin}
+    ${gm ? `<div class="lev">${st.out ? "" : `<button data-c="dark" title="The fire gutters and the dark closes in">🌑 Something in the dark</button><button data-c="flare" title="The fire roars up">🔥 Flare</button>`}<button data-c="eyes" title="Two eyes blink in the treeline, then they're gone">👀 Eyes in the dark</button><button class="dawn" data-c="dawn" title="Morning comes: the camp fades back to the map">🌅 Dawn</button></div>` : ""}`;
+}
+
+function openNote(v) {
+  noteOpen = v;
+  noteForm.hidden = !v;
+  if (v) { const i = noteForm.querySelector("input"); i.value = ""; setTimeout(() => i.focus(), 0); }
+  renderCtl();
+}
+function tossNote() {
+  const text = noteForm.querySelector("input").value.trim().slice(0, 80);
+  if (!text) return;
+  const now = Date.now();
+  if (now - lastNote < 5000) return;
+  lastNote = now;
+  send("note", { text });
+  openNote(false);
+}
+function sendEyes() {
+  // the dark edges of the screen, clear of the cards and the buttons
+  const left = Math.random() < 0.5;
+  send("eyes", { x: left ? rand(0.03, 0.12) : rand(0.88, 0.96), y: left ? rand(0.12, 0.4) : rand(0.5, 0.72) });
 }
 
 // ---------- start / stop ----------
@@ -259,21 +482,36 @@ export async function startCamp(container, roomMd) {
   md = roomMd;
   me = { id: await OBR.player.getId(), role: await OBR.player.getRole() };
   root = container;
-  root.innerHTML = `<canvas class="fire"></canvas><div class="ring"></div><div class="ctl"></div>`;
+  root.innerHTML = `<canvas class="fire"></canvas><div class="ring"></div><div class="notes"></div><div class="skin">${SKIN_SVG}</div>
+    <div class="pickhint">Who gets the waterskin? Click their card.</div><div class="toast"></div>
+    <div class="ctl"><div class="acts"></div><form class="notef" hidden><input maxlength="80" placeholder="Write it, then toss it in" autocomplete="off"><button type="submit">Toss it in</button></form></div>`;
   root.classList.add("on");
   cv = root.querySelector("canvas"); cx = cv.getContext("2d");
   ring = root.querySelector(".ring"); ctl = root.querySelector(".ctl");
+  acts = ctl.querySelector(".acts"); noteForm = ctl.querySelector(".notef");
+  notesEl = root.querySelector(".notes"); skinEl = root.querySelector(".skin");
+  hintEl = root.querySelector(".pickhint"); toastEl = root.querySelector(".toast");
+  picking = false; noteOpen = false; smoke.length = 0; eyes.length = 0;
+  noteForm.addEventListener("submit", (e) => { e.preventDefault(); tossNote(); });
+  noteForm.addEventListener("keydown", (e) => { if (e.key === "Escape") openNote(false); });
   if (!emberSprite) {
     emberSprite = document.createElement("canvas"); emberSprite.width = emberSprite.height = 64;
     const x = emberSprite.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, "rgba(255,220,150,1)"); gr.addColorStop(0.3, "rgba(255,150,50,.7)"); gr.addColorStop(1, "rgba(255,90,20,0)");
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
   }
+  if (!smokeSprite) {
+    smokeSprite = document.createElement("canvas"); smokeSprite.width = smokeSprite.height = 64;
+    const x = smokeSprite.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, "rgba(150,150,160,.55)"); gr.addColorStop(1, "rgba(120,120,130,0)");
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  }
   measure();
   Object.assign(fire, { heat: 0.2, target: 1, dark: 0, dawn: 0, until: 0 });
   embers.length = 0;
+  st = { out: false, skin: "" };
   buildCards(true);
-  renderCtl();
+  applyState(true);
   ring.addEventListener("pointerdown", onDown);
   ring.addEventListener("pointermove", onMove);
   ring.addEventListener("pointerup", onUp);
@@ -286,14 +524,28 @@ export async function startCamp(container, roomMd) {
 
 function onClick(e) {
   if (!running) return;
+  if (picking) {
+    const seat = e.target.closest(".seat");
+    if (seat) { passTo(seat.dataset.url); return; }
+  }
+  if (e.target.closest(".skin")) { if (canPass()) setPicking(!picking); return; }
   const b = e.target.closest("[data-c]");
   if (!b) return;
   const c = b.dataset.c;
+  const now = Date.now();
   if (c === "poke") poke();
+  else if (c === "blow" || c === "light") {
+    if (now - lastBlow < 2500) return;
+    lastBlow = now;
+    setState({ out: c === "blow" });
+  }
+  else if (c === "note") openNote(!noteOpen);
+  else if (c === "skin") setPicking(!picking);
+  else if (me.role === "GM" && c === "eyes") sendEyes();
   else if (me.role === "GM" && (c === "dark" || c === "flare" || c === "dawn")) send(c);
 }
 
-export function updateCamp(roomMd) { if (!running) return; md = roomMd; buildCards(false); }
+export function updateCamp(roomMd) { if (!running) return; md = roomMd; buildCards(false); applyState(false); }
 
 export function stopCamp() {
   if (!running) return;
@@ -301,6 +553,8 @@ export function stopCamp() {
   cancelAnimationFrame(raf);
   seats.clear();
   drag = null;
+  picking = false; noteOpen = false; eyes.length = 0; smoke.length = 0;
+  acts = noteForm = notesEl = skinEl = hintEl = toastEl = null;
   if (root) { root.innerHTML = ""; root.classList.remove("on"); }
   document.body.classList.remove("cutouts");
 }
@@ -311,5 +565,6 @@ export function hookCamp() {
   hooked = true;
   OBR.broadcast.onMessage(CAMP_CH, (e) => { if (running) onCamp(e.data || {}); });
   OBR.broadcast.onMessage(TALK_CH, (e) => { const { pid, on } = e.data || {}; if (!pid) return; if (on) talking.set(pid, Date.now()); else talking.delete(pid); });
-  window.addEventListener("resize", () => { if (running) { measure(); buildCards(false); } });
+  window.addEventListener("resize", () => { if (running) { measure(); buildCards(false); placeSkin(false); } });
+  window.addEventListener("keydown", (e) => { if (running && e.key === "Escape" && picking) setPicking(false); });
 }

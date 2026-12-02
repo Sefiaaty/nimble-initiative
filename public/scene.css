@@ -29,7 +29,7 @@ body.pill{background:transparent}
 #camp.on{display:block}
 #camp canvas.fire{position:absolute;inset:0;z-index:1;pointer-events:none}
 #camp .ring{position:absolute;inset:0;z-index:2}
-#camp .seat{position:absolute;transition:left 1.6s cubic-bezier(.3,.7,.2,1),top 1.6s cubic-bezier(.3,.7,.2,1),opacity 1.1s ease;touch-action:none;user-select:none}
+#camp .seat{position:absolute;transition:left 1.6s cubic-bezier(.3,.7,.2,1),top 1.6s cubic-bezier(.3,.7,.2,1),opacity 1.1s ease,filter 1.4s ease;touch-action:none;user-select:none}
 #camp .seat.still{transition:none}
 #camp .seat .card{cursor:default}
 #camp .seat.movable .card{cursor:grab}
@@ -51,6 +51,38 @@ body.cutouts #camp .seat .card.poked .cut{animation:cutpoked 1.4s ease-out}
 #camp .ctl .lev:hover{opacity:1}
 #camp .ctl .lev .dawn{border-color:#ffb27a}
 /* the strips beside the main slice get the same night as the edges of the fire's light */
-body.camp #stage::before{content:"";position:absolute;inset:0;background:rgba(0,0,14,.55);z-index:4;pointer-events:none}
+body.camp #stage::before{content:"";position:absolute;inset:0;background:rgba(0,0,14,.55);z-index:4;pointer-events:none;transition:background 1.4s ease}
+body.camp.campout #stage::before{background:rgba(2,3,10,.93)}
 body.camp.main-part #stage::before{display:none}
 body.camp #cap{display:none}
+
+/* the fire is out: everyone sits in the dark, only a voice lifts a face out of it */
+#camp.out .seat{filter:brightness(.16) saturate(.35)}
+#camp.out .seat:has(.card.talk){filter:brightness(.5) saturate(.5)}
+#camp.out .skin{filter:brightness(.2)}
+#camp .ctl .acts{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#camp .ctl button.on{background:rgba(90,48,20,.95);border-color:#ffcf8a}
+/* burn a note */
+#camp .notes{position:absolute;inset:0;z-index:3;pointer-events:none}
+#camp .paper{position:absolute;width:clamp(170px,17vw,250px)}
+#camp .paper .sheet{background:radial-gradient(ellipse at 50% 40%,#efe2c4 55%,#d8c194 100%);color:#3a2612;font:600 clamp(20px,1.9vw,28px)/1.15 "Caveat",cursive;padding:16px 18px 18px;border-radius:3px 6px 4px 7px;box-shadow:0 6px 18px rgba(0,0,0,.55);text-align:center;overflow-wrap:anywhere}
+#camp .paper .edge{position:absolute;left:-4px;right:-4px;height:12px;top:100%;transform:translateY(-50%);opacity:0;border-radius:6px;background:linear-gradient(to bottom,rgba(40,14,4,.9),rgba(255,190,80,1) 45%,rgba(255,110,30,.6) 70%,rgba(255,90,20,0));box-shadow:0 0 14px 4px rgba(255,130,40,.75)}
+/* the waterskin */
+#camp .skin{position:absolute;z-index:4;transform:translate(-50%,-50%);opacity:0;transition:left 1.3s ease-in-out,top 1.3s ease-in-out,opacity .8s ease .9s,filter 1.4s ease;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6));pointer-events:none}
+#camp .skin svg{width:100%;height:100%;display:block}
+#camp .skin.mine{pointer-events:auto;cursor:pointer}
+#camp .skin.mine:hover{filter:drop-shadow(0 0 8px rgba(255,214,140,.9)) drop-shadow(0 3px 4px rgba(0,0,0,.6))}
+#camp.picking .seat:not(.self) .card{cursor:pointer}
+#camp.picking .seat:not(.self):hover .card{transform:translateY(-10px)}
+#camp.picking .seat.self{opacity:.55}
+#camp .pickhint,#camp .toast{position:absolute;left:50%;top:18px;transform:translate(-50%,-8px);z-index:6;font:700 20px "Barlow Condensed",sans-serif;color:#f6e2c4;background:rgba(28,18,12,.85);border:2px solid rgba(255,190,110,.5);border-radius:12px;padding:6px 16px;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;white-space:nowrap}
+#camp .toast{top:62px}
+#camp .pickhint.in,#camp .toast.in{opacity:1;transform:translate(-50%,0)}
+#camp .seat .card.handed{animation:handed 1.6s ease-out}
+@keyframes handed{25%{filter:drop-shadow(0 0 10px rgba(140,200,255,.9)) drop-shadow(0 0 24px rgba(120,180,255,.55))}}
+body.cutouts #camp .seat .card.handed{animation:none}
+body.cutouts #camp .seat .card.handed .cut{animation:cuthanded 1.6s ease-out}
+@keyframes cuthanded{25%{filter:brightness(1.12) drop-shadow(0 0 10px rgba(160,210,255,.9))}}
+#camp .notef{display:flex;gap:6px;margin-top:4px}
+#camp .notef[hidden]{display:none}
+#camp .notef input{font:600 17px "Barlow Condensed",sans-serif;width:220px;border-radius:10px;border:2px solid rgba(255,190,110,.55);background:rgba(20,12,8,.9);color:#f6e2c4;padding:6px 10px;outline:none}

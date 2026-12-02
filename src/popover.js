@@ -93,6 +93,11 @@ app.addEventListener("focusout", () => setTimeout(() => { if (pendingRender) ren
 
 // ================================================================ scene
 const PRESETS_KEY = `${SCENE_KEY}/presets`;
+const CAMP_URL_KEY = `${SCENE_KEY}/campurl`;     // GM's browser: the camp's own backdrop link (blank = the night video)
+const LAST_SCENE_KEY = `${SCENE_KEY}/lastscene`; // GM's browser: the last scene shown, so camping doesn't replace it in the editor
+const lsGet = (k) => { try { return localStorage.getItem(k) || ""; } catch (_) { return ""; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+const DEFAULT_CAMP = () => new URL("camp/night.mp4", import.meta.url).href;
 const sceneBc = new BroadcastChannel(SCENE_CH);
 let sceneDraft = null;   // { url, kind, title, sub } being edited
 let scenePeek = false;
@@ -111,7 +116,12 @@ const mediaTag = (u0, kind, cls, url = directLink(u0)) => !url ? "" : isVideo(ur
 
 function renderScene() {
   const live = sceneOf(roomMd);
-  if (!sceneDraft) sceneDraft = live.url ? { url: live.url, kind: live.kind, title: live.title, sub: live.sub } : { url: "", kind: "", title: "", sub: "" };
+  if (!sceneDraft) {
+    let last = null;
+    try { last = JSON.parse(lsGet(LAST_SCENE_KEY) || "null"); } catch (_) {}
+    sceneDraft = live.url && !live.camp ? { url: live.url, kind: live.kind, title: live.title, sub: live.sub } : last && last.url ? last : { url: "", kind: "", title: "", sub: "" };
+  }
+  const campUrl = lsGet(CAMP_URL_KEY);
   const d = sceneDraft;
   const same = live.on && live.url === d.url && live.title === d.title && live.sub === d.sub;
   const presets = loadPresets();
@@ -123,6 +133,7 @@ function renderScene() {
       <div class="fxrow"><button data-act="scflash" title="A lightning flash on everyone's screen">⚡ Lightning</button><button data-act="scrumble" title="Shake the map for everyone for a second">Rumble</button></div></div>`;
   return `<div class="scene">${todBox}
     <div class="srow camprow"><button class="sgo" data-act="sccamp" title="Fade to night: a campfire with the party sitting around it">🔥 Make Camp</button>${live.on && live.camp ? `<button data-act="scdawn" title="Morning comes: the camp fades back to the map">🌅 Dawn</button>` : ""}</div>
+    <div class="srow campurl"><input type="text" data-act="campurl" placeholder="Camp backdrop link (blank = the night video)" value="${esc(campUrl)}"><button data-act="campick" title="Choose the camp backdrop from your Owlbear uploads">My uploads</button>${campUrl ? `<button class="pdel" data-act="campclear" title="Back to the night video">✕</button>` : ""}</div>
     ${live.on ? `<div class="slive"><b>Live:</b> ${esc(live.title || (live.camp ? "Camp" : "untitled scene"))}
       <button data-act="scpeek" title="Hide the scene for you only, so you can work on the map">${scenePeek ? "Back to scene" : "Peek"}</button>
       <button class="send" data-act="scend" title="Fade the scene out for everyone">End scene</button></div>` : ""}
@@ -141,13 +152,29 @@ function renderScene() {
 }
 
 async function showScene(x) {
+  lsSet(LAST_SCENE_KEY, JSON.stringify({ url: directLink(x.url), kind: x.kind || "", title: x.title || "", sub: x.sub || "" }));
   await OBR.room.setMetadata({ [SCENE_KEY]: { on: true, url: directLink(x.url), kind: x.kind || "", title: x.title || "", sub: x.sub || "", at: Date.now() } });
 }
 async function handleScene(act, el) {
   if (act === "sccamp") {
-    await OBR.room.setMetadata({ [SCENE_KEY]: { on: true, url: new URL("camp/night.mp4", import.meta.url).href, kind: "video", title: "", sub: "", camp: true, at: Date.now() } });
+    const own = directLink(lsGet(CAMP_URL_KEY));
+    const url = own || DEFAULT_CAMP();
+    const kind = own ? (lsGet(CAMP_URL_KEY + "/kind") || (isVideo(own, "") ? "video" : "")) : "video";
+    await OBR.room.setMetadata({ [SCENE_KEY]: { on: true, url, kind, title: "", sub: "", camp: true, at: Date.now() } });
     setScenePeek(false); return;
   }
+  if (act === "campick") {
+    try {
+      const picked = await OBR.assets.downloadImages(false);
+      if (picked && picked[0]) {
+        const im = picked[0].image || {};
+        lsSet(CAMP_URL_KEY, im.url || "");
+        lsSet(CAMP_URL_KEY + "/kind", String(im.mime || "").startsWith("video") ? "video" : "");
+      }
+    } catch (err) { OBR.notification.show("Couldn't open your uploads", "WARNING"); }
+    render(); return;
+  }
+  if (act === "campclear") { lsSet(CAMP_URL_KEY, ""); lsSet(CAMP_URL_KEY + "/kind", ""); render(); return; }
   if (act === "scdawn") { OBR.broadcast.sendMessage(CAMP_CH, { k: "dawn", at: Date.now() }, { destination: "ALL" }); return; }
   if (act === "scflash" || act === "scrumble") { OBR.broadcast.sendMessage(FX_CH, { k: act === "scflash" ? "flash" : "rumble" }, { destination: "ALL" }); return; }
   const d = sceneDraft || (sceneDraft = { url: "", kind: "", title: "", sub: "" });
@@ -974,6 +1001,7 @@ app.addEventListener("input", (ev) => {
   const el = ev.target;
   if (el.dataset.act === "todt") { queueTod(Number(el.value) / 1000); return; }
   if (el.dataset.cp && cp && el.tagName === "INPUT") { cp[el.dataset.cp] = el.value; return; }
+  if (el.dataset.act === "campurl") { lsSet(CAMP_URL_KEY, el.value.trim()); lsSet(CAMP_URL_KEY + "/kind", ""); return; }
   if (el.dataset.act === "scurl" || el.dataset.act === "sctitle" || el.dataset.act === "scsub") {
     const d = sceneDraft || (sceneDraft = { url: "", kind: "", title: "", sub: "" });
     if (el.dataset.act === "scurl") { d.url = directLink(el.value); d.kind = ""; }

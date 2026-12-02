@@ -57,7 +57,20 @@ html,body{margin:0;background:transparent;overflow:hidden;font-family:"Barlow Co
 .card.brb .art{filter:grayscale(1) brightness(.55)}
 .brbtag{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 calc(var(--w)*.18) "Barlow Condensed",sans-serif;color:#efe6d2;letter-spacing:.1em;z-index:3;pointer-events:none}
 /* nudge: the GM turns to you */
-.card.nudge .frame{animation:pulse .7s ease-in-out 4}
+/* the GM's spotlight: the card lifts and glows blue for everyone, with a "…" bubble */
+.card.nudge{transform:translateY(-14px)}
+.card.nudge .frame{animation:spotglow 1.6s ease-in-out infinite}
+@keyframes spotglow{0%,100%{box-shadow:0 0 0 3px #5b9dff,0 0 14px 4px rgba(91,157,255,.7)}50%{box-shadow:0 0 0 4px #8fbcff,0 0 26px 10px rgba(91,157,255,.95)}}
+.dots{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);z-index:6;display:flex;gap:5px;padding:8px 12px;background:#fffaf0;border:3px solid #17120e;border-radius:16px;animation:pop .25s ease-out}
+.dots::after{content:"";position:absolute;left:50%;top:100%;margin-left:-7px;border:7px solid transparent;border-top-color:#17120e}
+.dots i{width:8px;height:8px;border-radius:50%;background:#2a4f8f;animation:dot 1.2s ease-in-out infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes dot{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-5px);opacity:1}}
+/* a private message from the GM, above my own card until I dismiss it */
+.gmnote{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);z-index:8;width:max-content;max-width:calc(var(--w)*1.9);background:#1b2a44;color:#eaf2ff;border:3px solid #5b9dff;border-radius:12px;padding:6px 10px 7px;font:600 14px "Barlow Condensed",sans-serif;line-height:1.2;text-align:center;box-shadow:0 0 16px rgba(91,157,255,.7);animation:pop .25s ease-out}
+.gmnote b{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8fbcff}
+.gmnote p{margin:2px 0}
+.gmnote button{margin-top:4px;border:0;border-radius:8px;padding:2px 10px;background:#5b9dff;color:#0b1a33;font:700 12px "Barlow Condensed",sans-serif;cursor:pointer}
 @keyframes pulse{50%{box-shadow:0 0 0 4px #ffcf4a,0 0 24px 8px rgba(255,207,74,.9)}}
 /* GM: airtime meter, quiet outline, ask next */
 .player{position:relative}
@@ -92,7 +105,7 @@ body.cutouts .card.brb .art{filter:grayscale(1) brightness(.3)}
 body.cutouts .card.lowair .frame{box-shadow:none}
 body.cutouts .card.lowair .art{filter:brightness(.45) saturate(.5) drop-shadow(0 0 6px rgba(79,195,247,.95))}
 body.cutouts .card.nudge .frame{animation:none}
-body.cutouts .card.nudge .art{animation:cutpulse .7s ease-in-out 4}
+body.cutouts .card.nudge .art{animation:cutspot 1.6s ease-in-out infinite}
 @keyframes cutpulse{50%{filter:brightness(1) drop-shadow(0 0 14px rgba(255,207,74,1))}}
 body.cutouts .card.talk .frame{border:0}
 body.cutouts .badge{z-index:5}
@@ -119,7 +132,8 @@ body.cutouts .card.turn .cut{filter:brightness(.7) saturate(.8)}
 body.cutouts .card.talk.turn .cut{filter:brightness(1.06) saturate(1.08) drop-shadow(0 0 4px rgba(255,214,110,.9))}
 body.cutouts .card.brb .cut{filter:grayscale(1) brightness(.3)}
 body.cutouts .card.lowair .cut{filter:brightness(.45) saturate(.5) drop-shadow(0 0 4px rgba(79,195,247,.95))}
-body.cutouts .card.nudge .cut{animation:cutpulse .7s ease-in-out 4}
+body.cutouts .card.nudge .cut{animation:cutspot 1.6s ease-in-out infinite}
+@keyframes cutspot{0%,100%{filter:brightness(1) drop-shadow(0 0 6px rgba(91,157,255,.9))}50%{filter:brightness(1.05) drop-shadow(0 0 14px rgba(91,157,255,1))}}
 body.cutouts .badge{display:none}
 
 /* the picture's own bottom edge sits exactly on the bottom of the screen */
@@ -159,3 +173,4 @@ body.camping #bar{opacity:0;pointer-events:none}
 .chatbtn{position:fixed;right:2px;bottom:6px;z-index:7;border:0;border-radius:12px;padding:3px 8px;background:rgba(23,18,14,.8);color:#efe6d2;font-size:15px;cursor:pointer}
 .chatbtn.on{background:#2e7d4f}
 .chatbtn b{display:inline-block;margin-left:3px;min-width:16px;padding:0 4px;border-radius:8px;background:#d62b1f;color:#fff;font:800 11px/16px "Barlow Condensed",sans-serif}
+.gmtools{flex-wrap:wrap;align-content:flex-end;padding:0 2px;box-sizing:border-box}

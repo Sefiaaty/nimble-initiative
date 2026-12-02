@@ -28,7 +28,9 @@ const GIF_MS = 8000;
 const chatBc = new BroadcastChannel(CHAT_BC);
 let chatOpen = false, unread = 0;
 const whispers = new Map();  // pid -> [{ text, at }]  (GM only)
-const nudged = new Map();    // pid -> at
+const nudged = new Map();    // pid -> at (the GM's spotlight: the card lifts and glows blue, with a "…" bubble)
+const NUDGE_MS = 6000;
+const gmNotes = [];          // private messages from the GM to me: [{ text, at }]
 const moments = new Map();   // pid -> when the GM marked "had a moment" (GM only)
 const MOMENT_MS = 10 * 60000; // for this long they are not flagged as quiet or picked for "ask next"
 let own = { hand: false, brb: false };
@@ -145,7 +147,7 @@ function render() {
     const gif = pid && gifs.get(pid);
     const wh = gm && pid && (whispers.get(pid) || []).length;
     const insp = Number(m.insp) || 0;
-    const nudgeOn = pid && nudged.has(pid) && now - nudged.get(pid) < 4000;
+    const nudgeOn = pid && nudged.has(pid) && now - nudged.get(pid) < NUDGE_MS;
     const subIcon = m.cls && m.sub ? SUBCLASS_ICONS[`${m.cls}/${m.sub}`] : null;
     const icon = subIcon || (m.cls && CLASS_ICONS[m.cls]) ? `<div class="badge" title="${esc(m.sub ? `${m.sub} (${m.cls})` : m.cls)}"><svg viewBox="0 0 512 512">${subIcon || CLASS_ICONS[m.cls]}</svg></div>` : "";
     const tools = mine ? `<div class="tools">
@@ -160,7 +162,8 @@ function render() {
     const gmTools = gm && !pid ? `<div class="gmtools"><button data-act="frame" data-url="${esc(u)}" title="Move / zoom this picture">✥</button>${absBtn}</div>`
       : gm && pid ? `<div class="gmtools">
         <button data-act="frame" data-url="${esc(u)}" title="Move / zoom this picture">✥</button>
-        <button data-act="nudge" data-pid="${esc(pid)}" title="Turn to them: their card pulses and they hear a soft chime">🔔</button>
+        <button data-act="nudge" data-pid="${esc(pid)}" title="Spotlight: their card lifts and glows for everyone, with a &quot;…&quot; bubble (and a soft chime for them)">🔦</button>
+        <button data-act="gmmsg" data-pid="${esc(pid)}" title="Private message: pops up on their screen only">✉</button>
         <button data-act="moment" data-pid="${esc(pid)}" title="Had a moment: not flagged as quiet or picked for &quot;ask next&quot; for 10 minutes">★</button>
         <button data-act="insp+" data-url="${esc(u)}" title="Give Inspiration">✦+</button>
         <button data-act="insp-" data-url="${esc(u)}" title="Take away Inspiration" ${insp ? "" : "disabled"}>✦−</button>
@@ -175,7 +178,9 @@ function render() {
     return { u, pid, w, fr, cls: cls + (draft && draft.u === u ? " framing" : ""), inner: `
       ${gif && now - gif.at < GIF_MS ? `<div class="gifpop">${gif.kind === "video" ? `<video src="${esc(gif.url)}" autoplay loop muted playsinline></video>` : `<img src="${esc(gif.url)}" alt="">`}</div>`
         : say && now - say.at < Math.min(16000, 6000 + say.text.length * 60) ? `<div class="say${/!\s*$/.test(say.text) ? " shout" : ""}">${esc(say.text)}</div>` : ""}
-      ${askNext === pid ? `<div class="asknext">▼ ask next</div>` : ""}
+      ${nudgeOn && !(gif && now - gif.at < GIF_MS) && !(say && now - say.at < 6000) ? `<div class="dots" title="All eyes on ${esc(name)}"><i></i><i></i><i></i></div>` : ""}
+      ${mine && gmNotes.length ? `<div class="gmnote"><b>From the GM</b>${gmNotes.map((g) => `<p>${esc(g.text)}</p>`).join("")}<button data-act="gotit">Got it</button></div>` : ""}
+      ${askNext === pid && !nudgeOn ? `<div class="asknext">▼ ask next</div>` : ""}
       ${em && now - em.at < 3500 ? `<div class="emote" data-at="${em.at}">${esc(em.e)}</div>` : ""}
       ${hand ? `<button class="hand" data-act="lower" data-pid="${esc(pid)}" title="${mine ? "Lower your hand" : gm ? "Lower their hand" : "Hand raised"}">!</button>` : ""}
       <div class="frame" title="${esc(name)}${m.pname ? " (" + esc(m.pname) + ")" : ""}"><div class="art" style="background-image:url('${esc(directLink(m.portrait) || u)}')"></div><img class="cut" src="${esc(directLink(m.portrait) || u)}" alt="" draggable="false">${icon}
@@ -236,6 +241,13 @@ function renderLayer() {
       <input type="text" maxlength="140" placeholder="${openUi === "say" ? "Shown above your card for everyone" : "Only the GM sees this"}" autocomplete="off">
       <button type="submit">Send</button><button type="button" class="x" data-act="close">✕</button></form>`;
     setTimeout(() => { const i = layer.querySelector("input"); if (i) i.focus(); }, 0);
+  } else if (openUi && openUi.gmmsg) {
+    const m = Object.values(partyOf(roomMd).members).find((x) => x.pid === openUi.gmmsg);
+    layer.innerHTML = `<form class="panel compose" data-act="send">
+      <span>✉ To ${esc((m && m.name) || "them")}</span>
+      <input type="text" maxlength="140" placeholder="Only they see this, on their screen" autocomplete="off">
+      <button type="submit">Send</button><button type="button" class="x" data-act="close">✕</button></form>`;
+    setTimeout(() => { const i = layer.querySelector("input"); if (i) i.focus(); }, 0);
   } else if (openUi && openUi.frame) {
     layer.innerHTML = `<div class="panel framer"><span>Drag to move · scroll to zoom</span>
       <button data-act="fzoom" data-d="-0.1">−</button><button data-act="fzoom" data-d="0.1">+</button>
@@ -246,7 +258,7 @@ function renderLayer() {
       <button data-act="done" data-pid="${esc(openUi.read)}">Got it</button><button class="x" data-act="close">✕</button></div>`;
   }
   // place it above my card (or the card being read)
-  const pid = openUi && openUi.read ? openUi.read : me.id;
+  const pid = openUi && openUi.read ? openUi.read : openUi && openUi.gmmsg ? openUi.gmmsg : me.id;
   const card = openUi && openUi.frame ? [...bar.querySelectorAll(".card")].find((x) => x.dataset.url === openUi.frame)
     : bar.querySelector(`.card[data-pid="${CSS.escape(pid)}"]`);
   const panel = layer.firstElementChild;
@@ -388,6 +400,11 @@ async function act(a, el) {
       openUi = { read: pid }; layer.dataset.ui = ""; renderLayer(); return;
     case "done":
       whispers.delete(pid); openUi = null; renderLayer(); render(); return;
+    case "gmmsg":
+      if (!isGM()) return;
+      openUi = { gmmsg: pid }; layer.dataset.ui = ""; renderLayer(); return;
+    case "gotit":
+      gmNotes.length = 0; render(); return;
     case "bell":
       gmBell = !gmBell; if (gmBell) { ensureAudio(); setTimeout(() => chime("ping"), 50); } render(); return;
     case "nudge":
@@ -466,7 +483,8 @@ layer.addEventListener("submit", (e) => {
   e.preventDefault();
   const input = layer.querySelector("input");
   const text = input ? input.value.trim() : "";
-  if (text) ev({ k: openUi === "say" ? "say" : "whisper", text });
+  if (text && openUi && openUi.gmmsg) ev({ k: "gmmsg", to: openUi.gmmsg, text });
+  else if (text) ev({ k: openUi === "say" ? "say" : "whisper", text });
   openUi = null; renderLayer();
 });
 layer.addEventListener("keydown", (e) => { if (e.key === "Escape") { openUi = null; renderLayer(); } });
@@ -529,6 +547,9 @@ function onEvent(d) {
       if (isGM()) { const l = whispers.get(pid) || []; l.push({ text: String(d.text).slice(0, 140), at: now }); whispers.set(pid, l); gmPing("ping"); bump(pid, "whispers"); }
       break;
     case "nudge": nudged.set(pid, now); if (pid === me.id) chime("nudge"); break;
+    case "gmmsg": // the GM wrote to me privately: it stays above my card until I click "Got it"
+      if (d.to === me.id) { gmNotes.push({ text: String(d.text || "").slice(0, 140), at: now }); if (gmNotes.length > 3) gmNotes.shift(); chime("nudge"); }
+      break;
     case "spent": gmPing("ping"); break;
     default:
   }

@@ -1,7 +1,7 @@
 // The GM's little bird in the corner: its speech bubble pops up whenever the GM talks (everyone sees it).
 // The GM can also type a line for it to say: everyone sees the words in its bubble, and a line ending in ! is shouted.
 import OBR from "@owlbear-rodeo/sdk";
-import { TALK_CH, EV_CH } from "./common.js";
+import { TALK_CH, EV_CH, TIMER_KEY } from "./common.js";
 
 const micBtn = document.getElementById("mic");
 const sayBtn = document.getElementById("saybtn");
@@ -92,6 +92,25 @@ form.addEventListener("submit", (e) => {
   if (text && me.role === "GM") OBR.broadcast.sendMessage(EV_CH, { k: "say", pid: me.id, text: text.slice(0, 140), at: Date.now(), id: `${me.id}-${Date.now()}` }, { destination: "ALL" }).catch(() => {});
 });
 input.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("typing"); });
+// the GM turns over an hourglass for everyone
+const tBtn = document.getElementById("tbtn");
+const tForm = document.getElementById("tform");
+tBtn.addEventListener("click", () => {
+  const open = !document.body.classList.contains("timing");
+  document.body.classList.remove("typing");
+  document.body.classList.toggle("timing", open);
+});
+function startTimer(sec) {
+  if (me.role !== "GM" || !(sec > 0)) return;
+  const label = tForm.querySelector(".tlabel").value.trim().slice(0, 40);
+  const dur = Math.round(sec * 1000);
+  OBR.room.setMetadata({ [TIMER_KEY]: { on: true, id: Date.now().toString(36), dur, endsAt: Date.now() + dur, left: null, label } }).catch(() => {});
+  document.body.classList.remove("timing");
+  tForm.reset();
+}
+tForm.addEventListener("click", (e) => { const b = e.target.closest("button[data-s]"); if (b) startTimer(Number(b.dataset.s)); });
+tForm.addEventListener("submit", (e) => { e.preventDefault(); startTimer(Number(tForm.querySelector(".tmin").value) * 60); });
+tForm.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("timing"); });
 window.addEventListener("message", (e) => {
   if (e.origin !== location.origin || !e.data || e.data.type !== "nimble-talk" || me.role !== "GM") return;
   if (!micOn) { micOn = true; update(); }

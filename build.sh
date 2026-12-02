@@ -3,7 +3,7 @@
 set -e
 BASE="${1:-https://sefiaaty.github.io/nimble-initiative}"
 rm -rf docs && mkdir docs
-npx esbuild src/background.js src/popover.js src/bar.js src/mic.js src/scene.js src/bird.js src/light.js src/chat.js --bundle --format=esm --minify --outdir=docs --log-level=warning
+npx esbuild src/background.js src/popover.js src/bar.js src/mic.js src/scene.js src/bird.js src/light.js src/chat.js src/hourglass.js --bundle --format=esm --minify --outdir=docs --log-level=warning
 cp public/*.html public/*.css public/*.svg docs/
 mkdir -p docs/portraits && cp public/portraits/* docs/portraits/ 2>/dev/null || true
 mkdir -p docs/conds && cp public/conds/* docs/conds/
@@ -22,3 +22,4 @@ sed -i "s#src=\"bird.js\"#src=\"bird.js?v=$V\"#; s#href=\"bird.css\"#href=\"bird
 sed -i "s#src=\"scene.js\"#src=\"scene.js?v=$V\"#; s#href=\"scene.css\"#href=\"scene.css?v=$V\"#; s#href=\"bar.css\"#href=\"bar.css?v=$V\"#" docs/scene.html
 sed -i "s#src=\"light.js\"#src=\"light.js?v=$V\"#; s#href=\"light.css\"#href=\"light.css?v=$V\"#" docs/light.html
 sed -i "s#src=\"chat.js\"#src=\"chat.js?v=$V\"#; s#href=\"chat.css\"#href=\"chat.css?v=$V\"#" docs/chat.html
+sed -i "s#src=\"hourglass.js\"#src=\"hourglass.js?v=$V\"#; s#href=\"hourglass.css\"#href=\"hourglass.css?v=$V\"#" docs/hourglass.html

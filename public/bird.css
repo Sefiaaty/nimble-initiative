@@ -28,6 +28,17 @@ body.gm:hover #saybtn,body.typing #saybtn{opacity:1}
 #sayform{position:absolute;left:4px;right:38px;top:4px;display:none;margin:0}
 body.typing #sayform{display:block}
 #sayform input{width:100%;box-sizing:border-box;font:600 13px system-ui,sans-serif;padding:5px 8px;border-radius:9px;border:2px solid #2a1d1a;background:#fffaf0;color:#17120e;outline:none}
+/* the GM's hourglass */
+#tbtn{position:absolute;right:4px;top:86px;display:none;font-size:14px;line-height:1;padding:4px 6px;border-radius:9px;border:0;cursor:pointer;background:rgba(30,34,49,.85);color:#fff;opacity:.25;transition:opacity .2s}
+body.gm #tbtn{display:block}
+body.gm:hover #tbtn,body.timing #tbtn{opacity:1}
+#tform{position:absolute;left:4px;right:38px;top:4px;display:none;margin:0;flex-direction:column;gap:4px;background:rgba(30,34,49,.95);border:2px solid #2a1d1a;border-radius:10px;padding:5px}
+body.timing #tform{display:flex}
+#tform .tq{display:flex;gap:3px}
+#tform button{flex:1;border:0;border-radius:7px;padding:4px 0;background:#bb99ff;color:#000;font:700 12px system-ui,sans-serif;cursor:pointer}
+#tform input{min-width:0;box-sizing:border-box;font:600 12px system-ui,sans-serif;padding:4px 6px;border-radius:7px;border:0;background:#fffaf0;color:#17120e;outline:none}
+#tform .tlabel{flex:2.6}
+#tform .tmin{flex:1.5}
 /* the typed words, in a bubble above the bird; the squiggle bubble steps aside while they show */
 #say{position:absolute;left:22px;bottom:120px;width:max-content;min-width:46px;max-width:160px;box-sizing:border-box;padding:6px 10px;background:#e8dca8;color:#2a1d1a;border:3px solid #2a1d1a;border-radius:14px;
   font:700 13px/1.15 system-ui,sans-serif;text-align:center;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45));opacity:0;transform:scale(.4);transform-origin:30% 100%;transition:opacity .18s ease,transform .22s cubic-bezier(.3,1.6,.6,1);pointer-events:none}

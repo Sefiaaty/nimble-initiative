@@ -3,6 +3,7 @@ import OBR, { buildCurve, buildEffect, buildImage, buildLabel, buildShape } from
 import {
   ID, TALK_CH, EV_CH, CHAT_BC, chatLogKey, HERO_FLAG, HEROES_KEY, MON_KEY, OPEN_KEY, GROUP_COLORS, STATE_KEY, partyOf, partyList, barLayout, sceneOf, PEEK_KEY, SCENE_CH, CAMP_CH, SCENE_KEY, BAR_HIDDEN_KEY, condDef, COND_ORDER, TOD_KEY, todOf, todLook, LIGHT_KEY, LIGHT_TOOL, LIGHT_MAX, LIGHTS_OFF_KEY, WATER_KEY, WATER_MAX, WATER_STYLES, waterOf, FX_CH, isLightMarker, CARRY_KINDS, CARRY_LAST_KEY, LIGHT_PRESETS, lightPreset, lightOf, hexRgb,
   getHeroImages, heroLinks, getState, setState, updateState, addTokens, maxMoved,
+  TIMER_KEY, timerOf,
 } from "./common.js";
 
 // Every page we open carries this build's version, so a browser never shows a cached page from an older build.
@@ -725,6 +726,31 @@ ${sum}  I *= glow;
   setInterval(runChat, 2000); // follows window resizes
   runChat();
 
+  // ---- the GM's hourglass, at the top of everyone's screen while it runs ----
+  const TIMER_ID = `${ID}/hourglass`;
+  let timerKey = "", timerRaise = false;
+  async function syncTimer() {
+    const md = await OBR.room.getMetadata();
+    const tm = timerOf(md);
+    const vw = await OBR.viewport.getWidth();
+    const key = tm.on ? `${vw}` : "off";
+    if (key === timerKey && !timerRaise) return;
+    if (!tm.on) { await OBR.popover.close(TIMER_ID); timerKey = key; timerRaise = false; return; }
+    if (timerRaise) { timerRaise = false; await OBR.popover.close(TIMER_ID); }
+    await OBR.popover.open({
+      id: TIMER_ID, url: pageUrl("hourglass.html"), width: 160, height: 280,
+      anchorReference: "POSITION", anchorPosition: { left: Math.round(vw / 2), top: 6 },
+      anchorOrigin: { horizontal: "CENTER", vertical: "TOP" }, transformOrigin: { horizontal: "CENTER", vertical: "TOP" },
+      hidePaper: true, disableClickAway: true, marginThreshold: 0,
+    });
+    timerKey = key;
+  }
+  let timerBusy = Promise.resolve();
+  const runTimer = () => { timerBusy = timerBusy.then(syncTimer).catch((err) => console.warn("[nimble hourglass]", err)); };
+  OBR.room.onMetadataChange(runTimer);
+  setInterval(runTimer, 2000);
+  runTimer();
+
   // The log: every message and GIF, kept in this browser so a reload or a closed panel loses nothing.
   // Someone who joins late asks, and the GM's page answers with the recent history.
   const chatLog = chatLogKey(OBR.room.id);
@@ -830,6 +856,7 @@ ${sum}  I *= glow;
     barRaise = true; runBar(); // keep the party bar on top of the backdrop
     birdRaise = true; runBird();
     chatRaise = true; runChat();
+    timerRaise = true; runTimer();
   }
   let sceneBusy = Promise.resolve();
   const runScene = () => { sceneBusy = sceneBusy.then(syncScene).catch((err) => console.warn("[nimble scene]", err)); };

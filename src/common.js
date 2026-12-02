@@ -11,6 +11,12 @@ export const OPEN_KEY = `${ID}/open`;     // localStorage: ask the popover to op
 export const NEXUS = "https://nimble.nexus";
 export const PARTY_KEY = `${ID}/party`;   // room metadata: party bar settings
 export const TALK_CH = `${ID}/talk`;      // broadcast channel: who is talking
+export const TIMER_KEY = `${ID}/timer`;   // room metadata: the GM's hourglass { on, id, dur, endsAt, left (ms, while paused), label }
+export function timerOf(md) {
+  const t = (md && md[TIMER_KEY]) || {};
+  return { on: !!t.on, id: String(t.id || ""), dur: Number(t.dur) || 0, endsAt: Number(t.endsAt) || 0, left: t.left == null ? null : Number(t.left), label: String(t.label || "").slice(0, 40) };
+}
+export const timerLeft = (tm, now) => (tm.left != null ? tm.left : tm.endsAt - now);
 export const SCENE_KEY = `${ID}/scene`;   // room metadata: the scene backdrop shown to everyone
 export const PEEK_KEY = `${ID}/peek`;     // GM's browser: hide the backdrop for me only
 export const SCENE_CH = "nimble-scene";
@@ -151,9 +157,9 @@ export function lightOf(item) {
 }
 export const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 export const isVideo = (url, kind) => kind === "video" || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url || "");
-export const CLASSES = ["Berserker", "Commander", "Hunter", "Mage", "Oathsworn", "Shadowmancer", "Shepherd", "Songweaver", "Stormshifter", "The Cheat", "Zephyr"];
-// core and Kickstarter subclasses, plus the table's own (White Dragon)
-export const SUBCLASSES = {"Berserker":["Red Mist","Mountainheart","Titan's Grip","Burning Rage","Muscle Mage"],"Commander":["Vanguard","Bulwark","Phalanx","Arena","Siege-Breaker","Spellblade"],"Hunter":["Wild Heart","Shadowpath","Pack","Traps","Beastmaster"],"Mage":["Control","Chaos","Wards","Flame","Frost","Surges"],"Oathsworn":["Vengeance","Refuge","Valor","Roaring Thunder","Oathbreaker"],"Shadowmancer":["Red Dragon","White Dragon","Abyssal Depths","Void","Endless Swarm","High Celestial","Reaver"],"Shepherd":["Mercy","Malice","Protection","The Forge"],"Songweaver":["Snark","Courage"],"Stormshifter":["Fang & Claw","Sky & Storm","Cinder & Ash","Venom & Web"],"The Cheat":["Silent Blade","Scoundrel","Serpent","Gambler","Honorseeker"],"Zephyr":["Way of Flame","Way of Pain","Way of Iron","Way of Hurricanes"]};
+export const CLASSES = ["Berserker", "Commander", "Hunter", "Mage", "Oathsworn", "Shadowmancer", "Shepherd", "Songweaver", "Stormshifter", "The Cheat", "Zephyr", "Hexbinder"];
+// core and Kickstarter subclasses, plus the table's own (White Dragon) and the Hexbinder's covens
+export const SUBCLASSES = {"Berserker":["Red Mist","Mountainheart","Titan's Grip","Burning Rage","Muscle Mage"],"Commander":["Vanguard","Bulwark","Phalanx","Arena","Siege-Breaker","Spellblade"],"Hunter":["Wild Heart","Shadowpath","Pack","Traps","Beastmaster"],"Mage":["Control","Chaos","Wards","Flame","Frost","Surges"],"Oathsworn":["Vengeance","Refuge","Valor","Roaring Thunder","Oathbreaker"],"Shadowmancer":["Red Dragon","White Dragon","Abyssal Depths","Void","Endless Swarm","High Celestial","Reaver"],"Shepherd":["Mercy","Malice","Protection","The Forge"],"Songweaver":["Snark","Courage"],"Stormshifter":["Fang & Claw","Sky & Storm","Cinder & Ash","Venom & Web"],"The Cheat":["Silent Blade","Scoundrel","Serpent","Gambler","Honorseeker"],"Zephyr":["Way of Flame","Way of Pain","Way of Iron","Way of Hurricanes"],"Hexbinder":["Coven of the Hex","Coven of the Sight","Coven of Blooms","Coven of the Hunt"]};
 export function partyOf(md) {
   const p = (md && md[PARTY_KEY]) || {};
   return { show: p.show !== false, style: p.style === "cutouts" ? "cutouts" : "cards", bird: p.bird !== false, offset: Number.isFinite(Number(p.offset)) ? Number(p.offset) : 0, size: Number.isFinite(Number(p.size)) ? Number(p.size) : 150, gap: Number.isFinite(Number(p.gap)) ? Number(p.gap) : 12, members: p.members || {}, order: Array.isArray(p.order) ? p.order : [] };

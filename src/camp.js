@@ -28,7 +28,18 @@ let st = { out: false, skin: "" };
 let outAmt = 0; // how dark the screen is: 0 lit, 1 the fire is out
 const smoke = [];
 const ash = []; // flakes of burnt paper
-let struck = 0, flash = 0; // flint strikes since the fire went out, and the flash of the last one
+let struck = 0, flash = 0;
+// roasting: pid -> { food, target (seconds to just right), t0, end: { lvl, fire, at } }
+const roasts = new Map();
+const FOODS = [
+  { n: "Sausage", shape: "long", raw: [222, 140, 140], ck: [140, 74, 42] },
+  { n: "Mushroom", shape: "cap", raw: [232, 220, 200], ck: [158, 110, 70] },
+  { n: "Marshmallow", shape: "puff", raw: [252, 248, 240], ck: [214, 156, 80] },
+  { n: "Fish", shape: "fish", raw: [196, 204, 214], ck: [196, 140, 82] },
+  { n: "Chunk of boar", shape: "long", raw: [200, 104, 104], ck: [118, 60, 34] },
+  { n: "Apple", shape: "round", raw: [214, 60, 44], ck: [140, 60, 30] },
+  { n: "Bread", shape: "round", raw: [236, 214, 168], ck: [170, 108, 52] },
+]; // flint strikes since the fire went out, and the flash of the last one
 const eyes = [];
 let smokeSprite = null;
 let picking = false, noteOpen = false;
@@ -270,6 +281,7 @@ function draw(now) {
   }
   cx.globalAlpha = 1;
   drawEyes(now);
+  drawRoasts(now);
   cx.globalCompositeOperation = "source-over";
   // talking cards light up, like on the bar
   const t = Date.now();
@@ -331,6 +343,13 @@ function onCamp(d) {
     eyes.push({ x: d.x * W, y: d.y * H, gap: 26 * S, t0: now });
   } else if (d.k === "note" && d.text) {
     burnNote(d);
+  } else if (d.k === "roast" && d.pid) {
+    if (d.s === "on") roasts.set(d.pid, { food: FOODS[d.food] || FOODS[0], target: d.target || 5, t0: now, end: null });
+    else {
+      const r = roasts.get(d.pid);
+      if (r && !r.end) { r.end = { lvl: d.lvl || 0, fire: !!d.fire, at: now }; roastDone(d.pid, r); }
+    }
+    if (d.pid === me.id) renderCtl();
   } else if (d.k === "strike") {
     if (!st.out) return;
     struck++;
@@ -349,7 +368,97 @@ function glow(s, cls) {
 }
 
 // ---------- the fire goes out / comes back ----------
+// ---------- roasting ----------
+const roastLvl = (r, now) => r.end ? r.end.lvl : (now - r.t0) / 1000 / r.target;
+const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * Math.max(0, Math.min(1, k))));
+function foodColor(f, lvl) {
+  return lvl <= 1 ? mix(f.raw, f.ck, lvl) : mix(f.ck, [24, 17, 13], (lvl - 1) / 0.6);
+}
+function roastVerdict(r) {
+  const l = r.end.lvl;
+  if (r.end.fire) return "it caught fire!";
+  if (l < 0.5) return "still raw";
+  if (l < 0.85) return "a bit underdone";
+  if (l <= 1.15) return "just right!";
+  if (l <= 1.45) return "a bit overdone";
+  return "burnt to a crisp";
+}
+function roastDone(pid, r) {
+  const s = seatOf(pid);
+  if (!s || !s.spot) return;
+  const el = document.createElement("div");
+  const good = !r.end.fire && r.end.lvl >= 0.85 && r.end.lvl <= 1.15;
+  el.className = "roastlbl" + (good ? " good" : "");
+  el.textContent = `${r.food.n}: ${roastVerdict(r)}`;
+  el.style.left = s.spot.x + "px"; el.style.top = (s.spot.y - s.spot.h / 2 - 8) + "px";
+  ring.appendChild(el);
+  if (good) glow(s, "poked");
+  setTimeout(() => el.remove(), 3400);
+}
+function myRoast() { const r = roasts.get(me.id); return r && !r.end ? r : null; }
+function toggleRoast() {
+  const r = myRoast();
+  if (r) { if (!r.sent) { r.sent = true; send("roast", { s: "off", lvl: roastLvl(r, performance.now()) }); } return; }
+  if (st.out || !seatOf(me.id)) return;
+  send("roast", { s: "on", food: Math.floor(Math.random() * FOODS.length), target: rand(4, 7) });
+}
+
+function drawFood(f, col, x, y, ang) {
+  const c = `rgb(${col.join(",")})`, dk = `rgb(${col.map((v) => Math.round(v * 0.7)).join(",")})`;
+  cx.save(); cx.translate(x, y); cx.rotate(f.shape === "cap" || f.shape === "round" ? 0 : ang); // mushrooms stay upright
+  cx.fillStyle = c; cx.strokeStyle = dk; cx.lineWidth = 1.5 * S;
+  const u = S * 1.9;
+  cx.beginPath();
+  if (f.shape === "long") cx.ellipse(0, 0, 17 * u, 7 * u, 0, 0, Math.PI * 2);
+  else if (f.shape === "round") cx.arc(0, 0, 10 * u, 0, Math.PI * 2);
+  else if (f.shape === "puff") { cx.roundRect(-14 * u, -7 * u, 12 * u, 14 * u, 3 * u); cx.roundRect(2 * u, -7 * u, 12 * u, 14 * u, 3 * u); }
+  else if (f.shape === "cap") { cx.ellipse(0, -2 * u, 13 * u, 9 * u, 0, Math.PI, 0); cx.lineTo(13 * u, -2 * u); cx.closePath(); }
+  else if (f.shape === "fish") { cx.ellipse(-3 * u, 0, 15 * u, 7 * u, 0, 0, Math.PI * 2); cx.moveTo(10 * u, 0); cx.lineTo(19 * u, -7 * u); cx.lineTo(19 * u, 7 * u); cx.closePath(); }
+  cx.fill(); cx.stroke();
+  if (f.shape === "cap") { cx.fillStyle = dk; cx.fillRect(-3 * u, -2 * u, 6 * u, 8 * u); }
+  cx.fillStyle = "rgba(255,255,255,.22)"; // a little shine
+  cx.beginPath(); cx.ellipse(-4 * u, -3 * u, 4 * u, 1.8 * u, 0, 0, Math.PI * 2); cx.fill();
+  cx.restore();
+}
+function drawRoasts(now) {
+  cx.globalCompositeOperation = "source-over";
+  for (const [pid, r] of roasts) {
+    const s = seatOf(pid);
+    const fade = r.end ? 1 - (now - r.end.at) / 1400 : 1;
+    if (!s || !s.spot || fade <= 0) { if (fade <= 0 || !s) roasts.delete(pid); continue; }
+    let lvl = roastLvl(r, now);
+    // only the person roasting decides when it's off; past 1.75 it catches fire
+    if (!r.end && !r.sent && pid === me.id && lvl >= 1.75) { r.sent = true; send("roast", { s: "off", lvl, fire: true }); }
+    if (!r.end && lvl > 2.6) { r.end = { lvl, fire: true, at: now }; roastDone(pid, r); } // the roaster left: let it burn out
+    // the stick points from the card to the fire in the middle of the ring
+    const ox = s.spot.x, oy = s.spot.y, dx = W / 2 - ox, dy = H * 0.5 - oy, dl = Math.hypot(dx, dy) || 1;
+    const ux = dx / dl, uy = dy / dl;
+    // start at the edge of the card, so the whole stick and the food sit out in the open
+    const a0 = Math.min(s.spot.w / 2 / Math.max(0.01, Math.abs(ux)), s.spot.h / 2 / Math.max(0.01, Math.abs(uy))) - 6 * S, len = 105 * S;
+    const x0 = ox + ux * a0, y0 = oy + uy * a0, x1 = x0 + ux * len, y1 = y0 + uy * len;
+    cx.globalAlpha = Math.max(0, fade);
+    cx.strokeStyle = "#6b4526"; cx.lineWidth = 3 * S; cx.lineCap = "round";
+    cx.beginPath(); cx.moveTo(x0, y0); cx.lineTo(x1 + ux * 8 * S, y1 + uy * 8 * S); cx.stroke();
+    const fx = x0 + ux * len * 0.8, fy = y0 + uy * len * 0.8, ang = Math.atan2(uy, ux);
+    drawFood(r.food, foodColor(r.food, lvl), fx, fy, ang);
+    // overdone: smoke; caught fire: flames
+    if (!r.end && lvl > 1.2 && Math.random() < (lvl - 1.1) * 0.5) smoke.push({ x: fx, y: fy, vx: rand(-8, 8) * S, vy: -rand(30, 60) * S, life: rand(1.2, 2), age: 0, size: rand(14, 26) * S });
+    if (lvl >= 1.75 || (r.end && r.end.fire)) {
+      cx.globalCompositeOperation = "lighter";
+      const fl = 0.8 + 0.2 * Math.sin(now / 50);
+      const g = cx.createRadialGradient(fx, fy - 6 * S, 0, fx, fy - 6 * S, 24 * S * fl);
+      g.addColorStop(0, `rgba(255,230,140,${0.9 * fade})`); g.addColorStop(0.45, `rgba(255,140,40,${0.6 * fade})`); g.addColorStop(1, "rgba(255,80,20,0)");
+      cx.fillStyle = g; cx.beginPath(); cx.ellipse(fx, fy - 10 * S, 13 * S * fl, 22 * S * fl, 0, 0, Math.PI * 2); cx.fill();
+      if (Math.random() < 0.3) burstAt(fx, fy - 8 * S, 1, 6 * S);
+      cx.globalCompositeOperation = "source-over";
+    } else if (!r.end && lvl > 0.3 && Math.random() < 0.04) burstAt(fx, fy, 1, 4 * S); // a sizzle now and then
+    cx.globalAlpha = 1;
+  }
+}
+
 function blownOut() {
+  const r = myRoast();
+  if (r) send("roast", { s: "off", lvl: roastLvl(r, performance.now()) });
   struck = 0;
   fire.target = 0; fire.until = 0; fire.dark = 0;
   fire.heat = Math.min(fire.heat, 0.5);
@@ -617,7 +726,8 @@ function renderCtl() {
   const gm = me.role === "GM";
   const fireBtns = st.out
     ? `<button class="poke" data-c="light" title="Strike the flint and bring the fire back for everyone">🔥 Strike the flint</button>`
-    : `<button class="poke" data-c="poke" title="Poke the fire with a stick">🪵 Poke the fire</button><button data-c="blow" title="Blow the fire out: the camp goes dark for everyone until someone lights it again">💨 Blow it out</button>`;
+    : `<button class="poke" data-c="poke" title="Poke the fire with a stick">🪵 Poke the fire</button><button data-c="blow" title="Blow the fire out: the camp goes dark for everyone until someone lights it again">💨 Blow it out</button>`
+      + (seatOf(me.id) ? (myRoast() ? `<button class="on" data-c="roast" title="Take it off the fire before it burns">🍽 Take it off</button>` : `<button data-c="roast" title="Put something on a stick over the fire. Take it off when it looks right, before it burns.">🍖 Roast something</button>`) : "");
   const skin = canPass() ? `<button class="skinbtn${picking ? " on" : ""}" data-c="skin" title="Pass the waterskin to someone">${picking ? "✖ Keep it" : "💧 Pass the waterskin"}</button>` : "";
   acts.innerHTML = `${fireBtns}<button class="${noteOpen ? "on" : ""}" data-c="note" title="Write something and toss it in the fire. Everyone reads it as it burns.">📜 Burn a note</button>${skin}
     ${gm ? `<div class="lev">${st.out ? "" : `<button data-c="dark" title="The fire gutters and the dark closes in">🌑 Something in the dark</button><button data-c="flare" title="The fire roars up">🔥 Flare</button>`}<button data-c="eyes" title="Two eyes blink in the treeline, then they're gone">👀 Eyes in the dark</button><button class="dawn" data-c="dawn" title="Morning comes: the camp fades back to the map">🌅 Dawn</button></div>` : ""}`;
@@ -660,7 +770,7 @@ export async function startCamp(container, roomMd) {
   acts = ctl.querySelector(".acts"); noteForm = ctl.querySelector(".notef");
   notesEl = root.querySelector(".notes"); skinEl = root.querySelector(".skin");
   hintEl = root.querySelector(".pickhint"); toastEl = root.querySelector(".toast");
-  picking = false; noteOpen = false; smoke.length = 0; eyes.length = 0; ash.length = 0; struck = 0; flash = 0;
+  picking = false; noteOpen = false; smoke.length = 0; eyes.length = 0; ash.length = 0; struck = 0; flash = 0; roasts.clear();
   noteForm.addEventListener("submit", (e) => { e.preventDefault(); tossNote(); });
   noteForm.addEventListener("keydown", (e) => { if (e.key === "Escape") openNote(false); });
   if (!emberSprite) {
@@ -714,6 +824,7 @@ function onClick(e) {
     send("strike");
   }
   else if (c === "note") openNote(!noteOpen);
+  else if (c === "roast") toggleRoast();
   else if (c === "skin") setPicking(!picking);
   else if (me.role === "GM" && c === "eyes") sendEyes();
   else if (me.role === "GM" && (c === "dark" || c === "flare" || c === "dawn")) send(c);

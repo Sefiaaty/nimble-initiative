@@ -374,7 +374,7 @@ function condPicker(e) {
   const durs = DURATIONS.filter((x) => (x.k !== "endThis" && x.k !== "endSrc") || act);
   const label = (x) => x.k === "endSrc" ? `Until the end of ${esc(act.name)}'s next turn` : x.k === "endThis" ? `Until the end of this turn (${esc(act.name)})` : x.label;
   return `<div class="condpick">
-    <div class="cprow"><select data-cp="k">${CONDITIONS.map((c) => `<option value="${c.k}" ${cp.k === c.k ? "selected" : ""}>${c.name}</option>`).join("")}<option value="custom" ${cp.k === "custom" ? "selected" : ""}>Custom…</option></select>
+    <div class="cprow"><select data-cp="k">${CONDITIONS.filter((c) => !c.aff).map((c) => `<option value="${c.k}" ${cp.k === c.k ? "selected" : ""}>${c.name}</option>`).join("")}<optgroup label="Hexbinder Afflictions">${CONDITIONS.filter((c) => c.aff).map((c) => `<option value="${c.k}" ${cp.k === c.k ? "selected" : ""}>${c.name}</option>`).join("")}</optgroup><option value="custom" ${cp.k === "custom" ? "selected" : ""}>Custom…</option></select>
     ${cp.k === "custom" ? `<input type="text" data-cp="name" maxlength="40" placeholder="Condition name" value="${esc(cp.name || "")}">` : ""}
     ${d && d.x ? `<input type="number" class="cpx" data-cp="x" placeholder="X" value="${esc(cp.x ?? "")}" title="X">` : ""}</div>
     <div class="cprow"><select data-cp="dur">${durs.map((x) => `<option value="${x.k}" ${cp.dur === x.k ? "selected" : ""}>${label(x)}</option>`).join("")}</select>

@@ -457,10 +457,19 @@ export const CONDITIONS = [
   { k: "taunted", name: "Taunted", dur: "endNext", tip: "Disadvantage on attacks except against the most recent taunter." },
   { k: "unconscious", name: "Unconscious", tip: INCAP },
   { k: "weakened", name: "Weakened", x: true, tip: "Attack damage decreased by X." },
+  // the Hexbinder's Afflictions: 1 creature at a time, up to INT of them, for as long as the Hexbinder keeps Concentration
+  { k: "brittle", name: "Brittle", aff: true, tip: "Affliction. Takes 1 damage for each space it moves or is moved (2 per space once the Hexbinder is level 10)." },
+  { k: "dimmed", name: "Dimmed", aff: true, tip: "Affliction. Disadvantage 2 when attacking beyond Range/Reach 1." },
+  { k: "doomed", name: "Doomed", aff: true, tip: "Affliction. (1/encounter) Maximize the next roll against it." },
+  { k: "enfeebled", name: "Enfeebled", aff: true, tip: "Affliction. Falls Prone at the end of each of the Hexbinder's turns." },
+  { k: "frenzied", name: "Frenzied", aff: true, tip: "Affliction. Its first attack each round must be against the nearest creature, picked at random if tied (it acts first among monsters)." },
+  { k: "pestilent", name: "Pestilent", aff: true, tip: "Affliction. When it dies, creatures within Reach 2 of it take LVL damage (ignoring armor)." },
+  { k: "sundered", name: "Sundered", aff: true, tip: "Affliction. Attacks crit it on 1 less than the max roll." },
+  { k: "withered", name: "Withered", aff: true, tip: "Affliction. Its first attack each round against the Hexbinder's allies has disadvantage." },
 ];
 export const condDef = (k) => CONDITIONS.find((c) => c.k === k);
 // What a creature can do comes first; setup markers last.
-export const COND_ORDER = ["incap", "paralyzed", "stunned", "unconscious", "petrified", "dying", "restrained", "grappled", "dazed", "prone", "frightened", "blind", "charmed", "silenced", "taunted", "slowed", "poisoned", "invisible", "deafened", "riding", "empowered", "weakened", "hampered", "conc", "charged", "distracted", "smoldering", "guilty", "custom"];
+export const COND_ORDER = ["incap", "paralyzed", "stunned", "unconscious", "petrified", "dying", "restrained", "grappled", "dazed", "prone", "frightened", "blind", "charmed", "silenced", "taunted", "slowed", "poisoned", "invisible", "deafened", "riding", "empowered", "weakened", "hampered", "conc", "charged", "distracted", "smoldering", "guilty", "brittle", "dimmed", "doomed", "enfeebled", "frenzied", "pestilent", "sundered", "withered", "custom"];
 export const DURATIONS = [
   { k: "endNext", label: "Until the end of its next turn" },
   { k: "startNext", label: "Until the start of its next turn" },

@@ -5,6 +5,7 @@ import {
   getHeroImages, heroLinks, getState, setState, updateState, addTokens, maxMoved,
   TIMER_KEY, timerOf,
 } from "./common.js";
+import { ROLL_CH } from "./dice.js";
 
 // Every page we open carries this build's version, so a browser never shows a cached page from an older build.
 const BUILD_V = new URL(import.meta.url).searchParams.get("v") || "";
@@ -858,6 +859,12 @@ ${sum}  I *= glow;
     chatRaise = true; runChat();
     timerRaise = true; runTimer();
   }
+  // while the GM peeks at the map, rolls made inside the scene still reach them as a note
+  OBR.broadcast.onMessage(ROLL_CH, async (e) => {
+    const d = e.data || {};
+    if (d.k !== "roll" || !peek || (await OBR.player.getRole()) !== "GM" || !sceneOf(await OBR.room.getMetadata()).on) return;
+    OBR.notification.show(`🎲 ${d.name || "Someone"} rolled ${d.text || "dice"}: ${d.miss ? "a miss" : d.total}${d.crit ? " (crit!)" : ""}${d.secret ? " (GM only)" : ""}`);
+  });
   let sceneBusy = Promise.resolve();
   const runScene = () => { sceneBusy = sceneBusy.then(syncScene).catch((err) => console.warn("[nimble scene]", err)); };
   bc.onmessage = (e) => {

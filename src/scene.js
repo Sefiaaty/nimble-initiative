@@ -3,6 +3,7 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { ID, SCENE_KEY, PEEK_KEY, SCENE_CH, sceneOf, isVideo, todOf, todLook } from "./common.js";
 import { startCamp, updateCamp, stopCamp, hookCamp, campStateOf } from "./camp.js";
+import { hookDice, startDice, updateDiceMd } from "./dice.js";
 const campEl = document.getElementById("camp");
 
 const qs = new URLSearchParams(location.search);
@@ -142,6 +143,7 @@ OBR.onReady(async () => {
   // if the backdrop gets closed some other way (Escape), the background reopens it while the scene is on
   if (part === "main") window.addEventListener("pagehide", () => bc.postMessage({ sceneClosed: true }));
   hookCamp();
+  if (part === "main") { hookDice(document.getElementById("dice")); await startDice(); OBR.room.onMetadataChange(updateDiceMd); }
   renderGm();
   renderFull(md);
   OBR.room.onMetadataChange(renderFull);

@@ -5,6 +5,14 @@ import {
   getHeroImages, heroLinks, getState, setState, updateState, addTokens, maxMoved,
 } from "./common.js";
 
+// Every page we open carries this build's version, so a browser never shows a cached page from an older build.
+const BUILD_V = new URL(import.meta.url).searchParams.get("v") || "";
+function pageUrl(p) {
+  const u = new URL(p, import.meta.url);
+  if (BUILD_V) u.searchParams.set("v", BUILD_V);
+  return u.href;
+}
+
 const CHAR = { key: "layer", value: "CHARACTER" };
 const LINK_PREFIX = `${ID}-grp-`;
 
@@ -492,19 +500,19 @@ ${sum}  I *= glow;
   await OBR.contextMenu.create({
     id: `${ID}/light-menu`,
     icons: [{ icon: lightIcon("tool"), label: "Light", filter: { roles: ["GM"], every: [{ key: ["metadata", LIGHT_KEY], operator: "!=", value: undefined }] } }],
-    embed: { url: new URL("light.html", import.meta.url).href, height: 212 },
+    embed: { url: pageUrl("light.html"), height: 212 },
   });
   // water: draw a shape (or a closed drawing) over the sea, a river or a pool, then right-click it
   await OBR.contextMenu.create({
     id: `${ID}/water-menu`,
     icons: [{ icon: lightIcon("water"), label: "Water", filter: { roles: ["GM"], max: 1, every: [{ key: "type", value: "SHAPE", coordinator: "||" }, { key: "type", value: "CURVE" }] } }],
-    embed: { url: new URL("light.html?water=1", import.meta.url).href, height: 150 },
+    embed: { url: pageUrl("light.html?water=1"), height: 150 },
   });
   // anyone can give a token a light to carry: a torch, a lantern, a light spell, fire in hand...
   await OBR.contextMenu.create({
     id: `${ID}/carry-menu`,
     icons: [{ icon: lightIcon("torch"), label: "Carry a light", filter: { max: 1, every: [CHAR] } }],
-    embed: { url: new URL("light.html?carry=1", import.meta.url).href, height: 184 },
+    embed: { url: pageUrl("light.html?carry=1"), height: 184 },
   });
   // Shift+L: light up the selected token(s) with the last kind picked, or put the light out
   const HAS_LIT = { key: ["metadata", LIGHT_KEY, "on"], value: false, operator: "!=" };
@@ -618,7 +626,7 @@ ${sum}  I *= glow;
     if (barRaise) { barRaise = false; await OBR.popover.close(BAR_ID); }
     await OBR.popover.open({
       id: BAR_ID,
-      url: new URL("bar.html", import.meta.url).href,
+      url: pageUrl("bar.html"),
       width, height,
       anchorReference: "POSITION",
       anchorPosition: { left: Math.round(vw / 2), top: vh },
@@ -649,7 +657,7 @@ ${sum}  I *= glow;
     if (!show) { await OBR.popover.close(BIRD_ID); birdKey = key; birdRaise = false; return; }
     if (birdRaise) { birdRaise = false; await OBR.popover.close(BIRD_ID); }
     await OBR.popover.open({
-      id: BIRD_ID, url: new URL("bird.html", import.meta.url).href, width: 230, height: 200,
+      id: BIRD_ID, url: pageUrl("bird.html"), width: 230, height: 200,
       anchorReference: "POSITION", anchorPosition: { left: vw, top: vh - 70 },
       anchorOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" }, transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
       hidePaper: true, disableClickAway: true, marginThreshold: 0,
@@ -687,7 +695,7 @@ ${sum}  I *= glow;
     const left = Math.max(0, Math.min(vw - CHAT_W - 8, at.x));
     const bottom = Math.max(height + 8, Math.min(vh - 8, at.y));
     await OBR.popover.open({
-      id: CHAT_ID, url: new URL("chat.html", import.meta.url).href,
+      id: CHAT_ID, url: pageUrl("chat.html"),
       width: CHAT_W, height,
       anchorReference: "POSITION", anchorPosition: { left, top: bottom },
       anchorOrigin: { horizontal: "LEFT", vertical: "BOTTOM" }, transformOrigin: { horizontal: "LEFT", vertical: "BOTTOM" },
@@ -784,7 +792,7 @@ ${sum}  I *= glow;
     if (wantPill !== pillOpen) {
       if (wantPill) {
         await OBR.popover.open({
-          id: PILL_ID, url: new URL("scene.html?mode=pill", import.meta.url).href, width: 420, height: 48,
+          id: PILL_ID, url: pageUrl("scene.html?mode=pill"), width: 420, height: 48,
           anchorReference: "POSITION", anchorPosition: { left: Math.round(vw / 2), top: 10 },
           anchorOrigin: { horizontal: "CENTER", vertical: "TOP" }, transformOrigin: { horizontal: "CENTER", vertical: "TOP" },
           hidePaper: true, disableClickAway: true, marginThreshold: 0,
@@ -812,7 +820,7 @@ ${sum}  I *= glow;
       const r = pt.rect(vw, vh, M);
       const q = new URLSearchParams({ mode: "full", part: pt.k, x: r.x, y: r.y, vw, vh });
       await OBR.popover.open({
-        id: `${SCENE_ID}/${pt.k}`, url: new URL(`scene.html?${q}`, import.meta.url).href, width: r.w, height: r.h,
+        id: `${SCENE_ID}/${pt.k}`, url: pageUrl(`scene.html?${q}`), width: r.w, height: r.h,
         anchorReference: "POSITION", anchorPosition: { left: r.x, top: r.y },
         anchorOrigin: { horizontal: "LEFT", vertical: "TOP" }, transformOrigin: { horizontal: "LEFT", vertical: "TOP" },
         hidePaper: true, disableClickAway: true, marginThreshold: 0,

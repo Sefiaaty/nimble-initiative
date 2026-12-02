@@ -6,10 +6,12 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { TALK_CH, CAMP_CH, CAMPSTATE_KEY, SCENE_KEY, partyOf, barLayout, directLink } from "./common.js";
 import { CLASS_ICONS, SUBCLASS_ICONS } from "./classIcons.js";
+import { createWeather } from "./weather.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const rand = (a, b) => a + Math.random() * (b - a);
 
+let weather = null;
 let root = null, cv = null, cx = null, ring = null, ctl = null, acts = null, noteForm = null, notesEl = null, skinEl = null, hintEl = null, toastEl = null;
 let me = { id: "", role: "PLAYER" };
 let md = {};
@@ -48,7 +50,7 @@ const SKIN_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M30 7c-1 
 export function campStateOf(m) {
   const sc = m[SCENE_KEY] || {};
   const s = m[CAMPSTATE_KEY] || {};
-  return s.at && s.at === sc.at ? { out: !!s.out, skin: s.skin || "", need: s.need || 8 } : { out: false, skin: "", need: 8 };
+  return s.at && s.at === sc.at ? { out: !!s.out, skin: s.skin || "", need: s.need || 8, wx: s.wx || "" } : { out: false, skin: "", need: 8, wx: "" };
 }
 async function setState(patch) {
   const live = await OBR.room.getMetadata();
@@ -66,6 +68,7 @@ function measure() {
   cv.style.width = W + "px"; cv.style.height = H + "px";
   cx.setTransform(dpr, 0, 0, dpr, 0, 0);
   S = Math.max(0.55, Math.min(1.6, H / 1000));
+  if (weather) weather.resize(W, H, S, dpr);
 }
 
 const cardHeight = (w, style) => style === "cutouts" ? w * 1.4 : w * 1.37;
@@ -209,6 +212,9 @@ function puff(n) {
 
 function step(dt, now) {
   if (fire.until && now > fire.until) { fire.until = 0; fire.target = fire.dawn ? 0.15 : st.out ? 0 : 1; fire.dark = 0; }
+  // rain keeps the fire low and hissing; snow and wind take a little off it too
+  if (!fire.until && !fire.dawn && !st.out) fire.target = st.wx === "rain" ? 0.7 : st.wx ? 0.9 : 1;
+  if (st.wx === "rain" && !st.out && Math.random() < dt * 1.4) smoke.push({ x: W / 2 + rand(-W * 0.1, W * 0.1), y: H + rand(0, 20), vx: rand(-10, 10) * S, vy: -rand(50, 90) * S, life: rand(2, 3.5), age: 0, size: rand(50, 90) * S });
   const want = st.out && !fire.dawn ? 1 : 0;
   outAmt += (want - outAmt) * Math.min(1, dt * (want > outAmt ? 1.6 : 0.9));
   for (const m of smoke) { m.age += dt; m.x += (m.vx + Math.sin(m.age * 0.8) * 10 * S) * dt; m.y += m.vy * dt; }
@@ -316,6 +322,7 @@ function loop() {
   last = now;
   step(dt, now);
   draw(now);
+  if (weather) weather.frame(dt, Math.min(1, fire.heat) * (1 - outAmt), outAmt);
   raf = requestAnimationFrame(loop);
 }
 
@@ -698,6 +705,7 @@ function applyState(first) {
   st = s;
   if (first) { outAmt = st.out ? 1 : 0; if (st.out) { fire.heat = 0; fire.target = 0; } }
   root.classList.toggle("out", st.out);
+  if (weather) weather.set(st.wx);
   const now = holder();
   const moved = !first && prevHolder && now !== prevHolder;
   placeSkin(moved);
@@ -730,7 +738,7 @@ function renderCtl() {
       + (seatOf(me.id) ? (myRoast() ? `<button class="on" data-c="roast" title="Take it off the fire before it burns">🍽 Take it off</button>` : `<button data-c="roast" title="Put something on a stick over the fire. Take it off when it looks right, before it burns.">🍖 Roast something</button>`) : "");
   const skin = canPass() ? `<button class="skinbtn${picking ? " on" : ""}" data-c="skin" title="Pass the waterskin to someone">${picking ? "✖ Keep it" : "💧 Pass the waterskin"}</button>` : "";
   acts.innerHTML = `${fireBtns}<button class="${noteOpen ? "on" : ""}" data-c="note" title="Write something and toss it in the fire. Everyone reads it as it burns.">📜 Burn a note</button>${skin}
-    ${gm ? `<div class="lev">${st.out ? "" : `<button data-c="dark" title="The fire gutters and the dark closes in">🌑 Something in the dark</button><button data-c="flare" title="The fire roars up">🔥 Flare</button>`}<button data-c="eyes" title="Two eyes blink in the treeline, then they're gone">👀 Eyes in the dark</button><button class="dawn" data-c="dawn" title="Morning comes: the camp fades back to the map">🌅 Dawn</button></div>` : ""}`;
+    ${gm ? `<div class="lev">${st.out ? "" : `<button data-c="dark" title="The fire gutters and the dark closes in">🌑 Something in the dark</button><button data-c="flare" title="The fire roars up">🔥 Flare</button>`}<button data-c="eyes" title="Two eyes blink in the treeline, then they're gone">👀 Eyes in the dark</button><div class="wxrow">${[["rain", "🌧 Rain"], ["snow", "❄ Snow"], ["sand", "🌪 Sand"], ["", "☀ Clear"]].map(([w, l]) => `<button class="${st.wx === w ? "on" : ""}" data-c="wx" data-w="${w}" title="${w ? "Change the weather over the camp" : "Clear skies"}">${l}</button>`).join("")}</div><button class="dawn" data-c="dawn" title="Morning comes: the camp fades back to the map">🌅 Dawn</button></div>` : ""}`;
 }
 
 function openNote(v) {
@@ -761,11 +769,12 @@ export async function startCamp(container, roomMd) {
   md = roomMd;
   me = { id: await OBR.player.getId(), role: await OBR.player.getRole() };
   root = container;
-  root.innerHTML = `<canvas class="fire"></canvas><div class="ring"></div><div class="notes"></div><div class="skin">${SKIN_SVG}</div>
+  root.innerHTML = `<canvas class="fire"></canvas><div class="ring"></div><canvas class="wx"></canvas><div class="notes"></div><div class="skin">${SKIN_SVG}</div>
     <div class="pickhint">Who gets the waterskin? Click their card.</div><div class="toast"></div>
     <div class="ctl"><div class="acts"></div><form class="notef" hidden><input maxlength="80" placeholder="Write it, then toss it in" autocomplete="off"><button type="submit">Toss it in</button></form></div>`;
   root.classList.add("on");
-  cv = root.querySelector("canvas"); cx = cv.getContext("2d");
+  cv = root.querySelector("canvas.fire"); cx = cv.getContext("2d");
+  weather = createWeather(root.querySelector("canvas.wx"));
   ring = root.querySelector(".ring"); ctl = root.querySelector(".ctl");
   acts = ctl.querySelector(".acts"); noteForm = ctl.querySelector(".notef");
   notesEl = root.querySelector(".notes"); skinEl = root.querySelector(".skin");
@@ -827,6 +836,7 @@ function onClick(e) {
   else if (c === "roast") toggleRoast();
   else if (c === "skin") setPicking(!picking);
   else if (me.role === "GM" && c === "eyes") sendEyes();
+  else if (me.role === "GM" && c === "wx") setState({ wx: b.dataset.w || "" });
   else if (me.role === "GM" && (c === "dark" || c === "flare" || c === "dawn")) send(c);
 }
 
@@ -840,6 +850,7 @@ export function stopCamp() {
   drag = null;
   picking = false; noteOpen = false; eyes.length = 0; smoke.length = 0;
   acts = noteForm = notesEl = skinEl = hintEl = toastEl = null;
+  weather = null;
   if (root) { root.innerHTML = ""; root.classList.remove("on"); }
   document.body.classList.remove("cutouts");
 }

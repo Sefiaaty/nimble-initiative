@@ -90,3 +90,7 @@ body.cutouts #camp .seat .card.handed .cut{animation:cuthanded 1.6s ease-out}
 #camp .roastlbl{position:absolute;z-index:5;transform:translate(-50%,-100%);font:700 18px "Barlow Condensed",sans-serif;color:#f6e2c4;background:rgba(28,18,12,.88);border:2px solid rgba(255,190,110,.5);border-radius:10px;padding:3px 10px;white-space:nowrap;pointer-events:none;animation:roastlbl 3.4s ease both}
 #camp .roastlbl.good{border-color:#ffcf4a;color:#ffe59a}
 @keyframes roastlbl{0%{opacity:0;transform:translate(-50%,-80%)}10%{opacity:1;transform:translate(-50%,-100%)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-130%)}}
+/* weather falls over the cards too */
+#camp canvas.wx{position:absolute;inset:0;z-index:3;pointer-events:none}
+#camp .ctl .wxrow{display:flex;gap:4px}
+#camp .ctl .wxrow button{font-size:15px;padding:4px 8px}

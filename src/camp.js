@@ -22,11 +22,13 @@ const embers = [];
 let emberSprite = null;
 const seats = new Map(); // url -> { el, card, pid, home, spot }
 const talking = new Map(); // pid -> last time heard
-let lastPoke = 0, lastNote = 0, lastBlow = 0;
+let lastPoke = 0, lastNote = 0, lastBlow = 0, lastStrike = 0;
 // shared camp state (room metadata, so late joiners and every slice of the backdrop agree)
 let st = { out: false, skin: "" };
 let outAmt = 0; // how dark the screen is: 0 lit, 1 the fire is out
 const smoke = [];
+const ash = []; // flakes of burnt paper
+let struck = 0, flash = 0; // flint strikes since the fire went out, and the flash of the last one
 const eyes = [];
 let smokeSprite = null;
 let picking = false, noteOpen = false;
@@ -35,7 +37,7 @@ const SKIN_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M30 7c-1 
 export function campStateOf(m) {
   const sc = m[SCENE_KEY] || {};
   const s = m[CAMPSTATE_KEY] || {};
-  return s.at && s.at === sc.at ? { out: !!s.out, skin: s.skin || "" } : { out: false, skin: "" };
+  return s.at && s.at === sc.at ? { out: !!s.out, skin: s.skin || "", need: s.need || 8 } : { out: false, skin: "", need: 8 };
 }
 async function setState(patch) {
   const live = await OBR.room.getMetadata();
@@ -200,6 +202,9 @@ function step(dt, now) {
   outAmt += (want - outAmt) * Math.min(1, dt * (want > outAmt ? 1.6 : 0.9));
   for (const m of smoke) { m.age += dt; m.x += (m.vx + Math.sin(m.age * 0.8) * 10 * S) * dt; m.y += m.vy * dt; }
   for (let i = smoke.length - 1; i >= 0; i--) if (smoke[i].age > smoke[i].life) smoke.splice(i, 1);
+  for (const a of ash) { a.age += dt; a.vy -= 6 * S * dt; a.x += (a.vx + Math.sin(a.age * 3 + a.sway) * 18 * S) * dt; a.y += a.vy * dt; a.rot += a.vr * dt; }
+  for (let i = ash.length - 1; i >= 0; i--) if (ash[i].age > ash[i].life) ash.splice(i, 1);
+  flash *= Math.exp(-dt * 5);
   fire.heat += (fire.target - fire.heat) * Math.min(1, dt * (fire.heat < fire.target ? 1.3 : 0.9));
   if (Math.random() < 0.7 * fire.heat * dt) burst(1, 0.5); // a slow trickle while the fire burns
   for (const e of embers) { e.age += dt; e.vy *= 0.995; e.x += (e.vx + Math.sin(e.age * 2.4 + e.sway) * 34 * S) * dt; e.y += e.vy * dt; }
@@ -232,7 +237,23 @@ function draw(now) {
     const mg = cx.createRadialGradient(W * 0.5, -H * 0.25, 0, W * 0.5, -H * 0.25, H * 1.15);
     mg.addColorStop(0, `rgba(130,150,210,${0.12 * outAmt})`); mg.addColorStop(1, "rgba(0,0,0,0)");
     cx.fillStyle = mg; cx.fillRect(0, 0, W, H);
+    // each strike of the flint lights the ground for a moment, and the tinder starts to glow
+    const sm = Math.min(1, struck / Math.max(1, st.need)) * 0.18 + flash * 0.4;
+    if (sm > 0.003) {
+      const fg = cx.createRadialGradient(W / 2, H + 20 * S, 0, W / 2, H + 20 * S, H * 0.55);
+      fg.addColorStop(0, `rgba(255,150,60,${sm * outAmt})`); fg.addColorStop(1, "rgba(0,0,0,0)");
+      cx.fillStyle = fg; cx.fillRect(0, 0, W, H);
+    }
   }
+  for (const a of ash) {
+    const t = a.age / a.life;
+    cx.save(); cx.translate(a.x, a.y); cx.rotate(a.rot);
+    cx.globalAlpha = (1 - t) * 0.8;
+    cx.fillStyle = a.hot && t < 0.35 ? "rgb(150,60,20)" : "rgb(38,32,30)";
+    cx.fillRect(-a.size / 2, -a.size * 0.3, a.size, a.size * 0.6);
+    cx.restore();
+  }
+  cx.globalAlpha = 1;
   for (const m of smoke) {
     const t = m.age / m.life;
     cx.globalAlpha = Math.max(0, Math.min(1, t * 4)) * (1 - t) * 0.5;
@@ -310,6 +331,14 @@ function onCamp(d) {
     eyes.push({ x: d.x * W, y: d.y * H, gap: 26 * S, t0: now });
   } else if (d.k === "note" && d.text) {
     burnNote(d);
+  } else if (d.k === "strike") {
+    if (!st.out) return;
+    struck++;
+    const p = Math.min(1, struck / Math.max(1, st.need));
+    flash = 1;
+    burstAt(W / 2 + rand(-40, 40) * S, H - 14 * S, Math.round(6 + p * 18), 18 * S);
+    // whoever's strike finally catches the tinder lights the fire for everyone
+    if (d.pid === me.id && struck >= st.need) setState({ out: false });
   }
 }
 
@@ -321,26 +350,175 @@ function glow(s, cls) {
 
 // ---------- the fire goes out / comes back ----------
 function blownOut() {
+  struck = 0;
   fire.target = 0; fire.until = 0; fire.dark = 0;
   fire.heat = Math.min(fire.heat, 0.5);
   puff(16);
 }
 function relit() {
+  struck = 0;
   fire.heat = 0.08; fire.target = 1; fire.until = 0;
   burstAt(W / 2, H - 10, 26, W * 0.08);
 }
 
 // ---------- burn a note ----------
-function burnNote(d) {
+// The note is drawn on a canvas. When it catches, a burn front spreads from one spot on its bottom edge,
+// ragged with noise: scorched brown ahead of it, a glowing line of embers, a thin black char, then nothing.
+const hash = (x, y) => { const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); };
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const fbm = (x, y) => vnoise(x, y) * 0.5 + vnoise(x * 2.1, y * 2.1) * 0.27 + vnoise(x * 4.3, y * 4.3) * 0.15 + vnoise(x * 8.7, y * 8.7) * 0.08;
+
+function wrapText(c, text, max) {
+  const words = text.split(/\s+/), lines = [];
+  let line = "";
+  for (const w of words) {
+    const t = line ? line + " " + w : w;
+    if (c.measureText(t).width > max && line) { lines.push(line); line = w; } else line = t;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function makePaper(text) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const pad = 16;
+  const pw = Math.round(Math.max(200, Math.min(280, W * 0.18)));
+  const fs = Math.round(pw * 0.115);
+  const m = document.createElement("canvas").getContext("2d");
+  m.font = `600 ${fs}px Caveat, cursive`;
+  const lines = wrapText(m, text, pw - 40);
+  const lh = fs * 1.08;
+  const ph = Math.round(Math.max(pw * 0.5, lines.length * lh + 44));
+  const cw = pw + pad * 2, ch = ph + pad * 2;
+  const c = document.createElement("canvas");
+  c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr);
+  c.style.width = cw + "px"; c.style.height = ch + "px";
+  const x = c.getContext("2d");
+  x.scale(dpr, dpr);
+  // a sheet with slightly ragged edges
+  x.beginPath();
+  const j = () => rand(-1.4, 1.4);
+  for (let i = 0; i <= pw; i += 9) x.lineTo(pad + i, pad + j());
+  for (let i = 0; i <= ph; i += 9) x.lineTo(pad + pw + j(), pad + i);
+  for (let i = pw; i >= 0; i -= 9) x.lineTo(pad + i, pad + ph + j());
+  for (let i = ph; i >= 0; i -= 9) x.lineTo(pad + j(), pad + i);
+  x.closePath();
+  const g = x.createRadialGradient(pad + pw * 0.5, pad + ph * 0.42, pw * 0.1, pad + pw * 0.5, pad + ph * 0.5, pw * 0.75);
+  g.addColorStop(0, "#f1e5c8"); g.addColorStop(0.7, "#e4d2a8"); g.addColorStop(1, "#c9ad78");
+  x.fillStyle = g; x.fill();
+  x.save(); x.clip();
+  for (let i = 0; i < 4; i++) { // a few faint stains
+    const sx = pad + rand(0, pw), sy = pad + rand(0, ph), sr = rand(10, 30);
+    const sg = x.createRadialGradient(sx, sy, 0, sx, sy, sr);
+    sg.addColorStop(0, "rgba(150,110,60,.10)"); sg.addColorStop(1, "rgba(150,110,60,0)");
+    x.fillStyle = sg; x.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
+  }
+  x.restore();
+  x.fillStyle = "#3a2612"; x.font = m.font; x.textAlign = "center"; x.textBaseline = "middle";
+  const top = pad + ph / 2 - ((lines.length - 1) * lh) / 2;
+  lines.forEach((l, i) => x.fillText(l, pad + pw / 2, top + i * lh));
+  return { c, x, dpr, cw, ch, pad, pw, ph };
+}
+
+function burnPaper(P, el, dur, done) {
+  const { c, dpr, pad, pw, ph } = P;
+  const w = c.width, h = c.height, n = w * h;
+  const base = P.x.getImageData(0, 0, w, h);
+  const field = new Float32Array(n), wob = new Float32Array(n);
+  // where it catches: somewhere along the bottom edge
+  const ix = (pad + pw * rand(0.2, 0.8)) * dpr, iy = (pad + ph) * dpr;
+  const sc = 1 / (38 * dpr), seed = rand(0, 100);
+  let lo = Infinity, hi = -Infinity;
+  for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
+    const i = y * w + xx;
+    if (!base.data[i * 4 + 3]) continue;
+    const d = Math.hypot(xx - ix, (y - iy) * 1.25);
+    const f = d + (fbm(xx * sc + seed, y * sc) - 0.5) * 150 * dpr;
+    field[i] = f; wob[i] = vnoise(xx * sc * 3 + seed, y * sc * 3);
+    if (f < lo) lo = f; if (f > hi) hi = f;
+  }
+  for (let i = 0; i < n; i++) field[i] = (field[i] - lo) / (hi - lo);
+  const out = new ImageData(w, h), glowD = new ImageData(w, h);
+  const bc = document.createElement("canvas"); bc.width = w; bc.height = h;
+  const gc = document.createElement("canvas"); gc.width = w; gc.height = h;
+  const bx = bc.getContext("2d"), gx = gc.getContext("2d"), vx = c.getContext("2d");
+  const B = base.data, O = out.data, G = glowD.data;
+  const t0 = performance.now();
+  const frame = () => {
+    if (!c.isConnected || !running) { done(); return; }
+    const k = Math.min(1, (performance.now() - t0) / dur);
+    const t = Math.pow(k, 1.25) * 1.16 - 0.06; // slow to catch, then it takes off
+    const tm = performance.now() / 1000;
+    const hot = [];
+    for (let i = 0; i < n; i++) {
+      const p = i * 4, a = B[p + 3];
+      G[p + 3] = 0;
+      if (!a) { O[p + 3] = 0; continue; }
+      const d = field[i] - t;
+      if (d < -0.06) { O[p + 3] = 0; continue; }
+      if (d < -0.022) { // char, crumbling away
+        const q = (d + 0.06) / 0.038;
+        O[p] = 26; O[p + 1] = 19; O[p + 2] = 15; O[p + 3] = a * q * q;
+        continue;
+      }
+      if (d < 0.004) { // the glowing edge
+        const q = (d + 0.022) / 0.026;
+        const fl = 0.7 + 0.3 * Math.sin(tm * 14 + wob[i] * 30);
+        const r = (110 + 145 * q) * fl, gg = (25 + 175 * q * q) * fl, b = (5 + 70 * q * q * q) * fl;
+        O[p] = r; O[p + 1] = gg; O[p + 2] = b; O[p + 3] = a;
+        G[p] = r; G[p + 1] = gg * 0.8; G[p + 2] = b * 0.5; G[p + 3] = 255 * fl;
+        if (hot.length < 6 && Math.random() < 0.0015) hot.push(i);
+        continue;
+      }
+      if (d < 0.1) { // scorched brown ahead of the flame
+        const q = Math.pow(1 - d / 0.1, 1.6);
+        O[p] = B[p] + (55 - B[p]) * q; O[p + 1] = B[p + 1] + (28 - B[p + 1]) * q; O[p + 2] = B[p + 2] + (10 - B[p + 2]) * q; O[p + 3] = a;
+        continue;
+      }
+      O[p] = B[p]; O[p + 1] = B[p + 1]; O[p + 2] = B[p + 2]; O[p + 3] = a;
+    }
+    bx.putImageData(out, 0, 0); gx.putImageData(glowD, 0, 0);
+    vx.setTransform(1, 0, 0, 1, 0, 0);
+    vx.clearRect(0, 0, w, h);
+    vx.drawImage(bc, 0, 0);
+    vx.globalCompositeOperation = "lighter";
+    vx.filter = `blur(${5 * dpr}px)`; vx.drawImage(gc, 0, 0); vx.drawImage(gc, 0, 0);
+    vx.filter = "none"; vx.globalCompositeOperation = "source-over";
+    // sparks and flakes off the burning edge, in screen space
+    if (hot.length) {
+      const r = c.getBoundingClientRect(), rr = root.getBoundingClientRect();
+      const ang = (Number(el.dataset.tilt) || 0) * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang);
+      const cxp = r.left - rr.left + r.width / 2, cyp = r.top - rr.top + r.height / 2;
+      for (const i of hot) {
+        const lx = (i % w) / dpr - P.cw / 2, ly = Math.floor(i / w) / dpr - P.ch / 2;
+        const sx = cxp + lx * ca - ly * sa, sy = cyp + lx * sa + ly * ca;
+        if (Math.random() < 0.6) burstAt(sx, sy, 1, 2);
+        else ash.push({ x: sx, y: sy, vx: rand(-15, 15) * S, vy: -rand(20, 60) * S, rot: rand(0, 6.28), vr: rand(-3, 3), size: rand(3, 7) * S, age: 0, life: rand(1.8, 3.2), sway: rand(0, 6.28), hot: Math.random() < 0.5 });
+      }
+    }
+    if (k < 1) requestAnimationFrame(frame); else done();
+  };
+  requestAnimationFrame(frame);
+}
+
+async function burnNote(d) {
   const s = seatOf(d.pid);
   glow(s, "poked");
+  try { await Promise.race([document.fonts.load("600 30px Caveat"), new Promise((r) => setTimeout(r, 1200))]); } catch (_) {}
+  if (!running) return;
   const from = s && s.spot ? { x: s.spot.x, y: s.spot.y } : { x: W / 2, y: H * 0.35 };
   const to = { x: W / 2 + rand(-50, 50), y: H * 0.5 }; // the middle of the ring
   const tilt = rand(-7, 7);
+  const P = makePaper(d.text);
   const el = document.createElement("div");
   el.className = "paper";
-  el.innerHTML = `<div class="sheet"><span></span></div><div class="edge"></div>`;
-  el.querySelector("span").textContent = d.text;
+  el.dataset.tilt = String(tilt);
+  el.appendChild(P.c);
   el.style.left = to.x + "px"; el.style.top = to.y + "px";
   notesEl.appendChild(el);
   const base = "translate(-50%,-50%)";
@@ -349,22 +527,13 @@ function burnNote(d) {
     { offset: 0.2, opacity: 1 },
     { transform: `${base} scale(1) rotate(${tilt}deg)`, opacity: 1 },
   ], { duration: 1500, easing: "cubic-bezier(.25,.75,.3,1)", fill: "forwards" });
-  // time to read it, then it catches from the bottom and burns away
+  // time to read it, then it catches and burns away, drifting up a little on the heat
   setTimeout(() => {
     if (!el.isConnected) return;
-    const sheet = el.querySelector(".sheet"), edge = el.querySelector(".edge");
-    const dur = 2600;
-    sheet.animate([{ clipPath: "inset(0 0 0 0)", filter: "none" }, { offset: 0.3, filter: "sepia(.5) brightness(.9)" }, { clipPath: "inset(0 0 100% 0)", filter: "sepia(1) brightness(.55)" }], { duration: dur, easing: "linear", fill: "forwards" });
-    edge.animate([{ top: "100%", opacity: 0 }, { offset: 0.06, opacity: 1 }, { offset: 0.9, opacity: 1 }, { top: "0%", opacity: 0 }], { duration: dur, easing: "linear", fill: "forwards" });
+    const dur = 4400;
     fire.heat = Math.min(2.4, fire.heat + 0.35);
-    const t0 = performance.now();
-    const sparks = setInterval(() => {
-      const k = (performance.now() - t0) / dur;
-      if (k >= 1 || !el.isConnected) { clearInterval(sparks); return; }
-      const r = el.getBoundingClientRect(), rr = root.getBoundingClientRect();
-      burstAt(r.left - rr.left + r.width / 2, r.top - rr.top + r.height * (1 - k), 3, r.width * 0.4);
-    }, 90);
-    setTimeout(() => el.remove(), dur + 200);
+    P.c.animate([{ transform: "none" }, { transform: `translateY(${-26 * S}px) scale(.97)` }], { duration: dur, easing: "ease-in", fill: "forwards" });
+    burnPaper(P, el, dur, () => el.remove());
   }, 1500 + 2800);
 }
 
@@ -491,7 +660,7 @@ export async function startCamp(container, roomMd) {
   acts = ctl.querySelector(".acts"); noteForm = ctl.querySelector(".notef");
   notesEl = root.querySelector(".notes"); skinEl = root.querySelector(".skin");
   hintEl = root.querySelector(".pickhint"); toastEl = root.querySelector(".toast");
-  picking = false; noteOpen = false; smoke.length = 0; eyes.length = 0;
+  picking = false; noteOpen = false; smoke.length = 0; eyes.length = 0; ash.length = 0; struck = 0; flash = 0;
   noteForm.addEventListener("submit", (e) => { e.preventDefault(); tossNote(); });
   noteForm.addEventListener("keydown", (e) => { if (e.key === "Escape") openNote(false); });
   if (!emberSprite) {
@@ -534,10 +703,15 @@ function onClick(e) {
   const c = b.dataset.c;
   const now = Date.now();
   if (c === "poke") poke();
-  else if (c === "blow" || c === "light") {
+  else if (c === "blow") {
     if (now - lastBlow < 2500) return;
     lastBlow = now;
-    setState({ out: c === "blow" });
+    setState({ out: true, need: 6 + Math.floor(Math.random() * 5) }); // the flint takes 6 to 10 strikes to catch
+  }
+  else if (c === "light") {
+    if (now - lastStrike < 280) return;
+    lastStrike = now;
+    send("strike");
   }
   else if (c === "note") openNote(!noteOpen);
   else if (c === "skin") setPicking(!picking);

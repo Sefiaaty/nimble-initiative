@@ -64,9 +64,8 @@ body.camp #cap{display:none}
 #camp .ctl button.on{background:rgba(90,48,20,.95);border-color:#ffcf8a}
 /* burn a note */
 #camp .notes{position:absolute;inset:0;z-index:3;pointer-events:none}
-#camp .paper{position:absolute;width:clamp(170px,17vw,250px)}
-#camp .paper .sheet{background:radial-gradient(ellipse at 50% 40%,#efe2c4 55%,#d8c194 100%);color:#3a2612;font:600 clamp(20px,1.9vw,28px)/1.15 "Caveat",cursive;padding:16px 18px 18px;border-radius:3px 6px 4px 7px;box-shadow:0 6px 18px rgba(0,0,0,.55);text-align:center;overflow-wrap:anywhere}
-#camp .paper .edge{position:absolute;left:-4px;right:-4px;height:12px;top:100%;transform:translateY(-50%);opacity:0;border-radius:6px;background:linear-gradient(to bottom,rgba(40,14,4,.9),rgba(255,190,80,1) 45%,rgba(255,110,30,.6) 70%,rgba(255,90,20,0));box-shadow:0 0 14px 4px rgba(255,130,40,.75)}
+#camp .paper{position:absolute}
+#camp .paper canvas{display:block;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
 /* the waterskin */
 #camp .skin{position:absolute;z-index:4;transform:translate(-50%,-50%);opacity:0;transition:left 1.3s ease-in-out,top 1.3s ease-in-out,opacity .8s ease .9s,filter 1.4s ease;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6));pointer-events:none}
 #camp .skin svg{width:100%;height:100%;display:block}

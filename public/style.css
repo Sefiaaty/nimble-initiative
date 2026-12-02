@@ -244,3 +244,8 @@ button.cond:hover{text-decoration:line-through}
 .tod .todr{background:linear-gradient(90deg,#ffe9d2,#ffffff 20%,#fff3dc 36%,#ffc285 50%,#a887c2 64%,#5a6aa8 80%,#0b0b12)}
 .tod .fxrow{display:flex;gap:6px;margin-top:4px}
 .tod .fxrow button{flex:1}
+
+/* the Scene tab: one box for the camp, one for the scene, each with its own link */
+.scene .sbox{display:flex;flex-direction:column;gap:7px;padding:8px;border-radius:10px;background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.scene .shead{font-weight:700;font-size:14px}
+.scene .cprev{aspect-ratio:auto;height:84px}

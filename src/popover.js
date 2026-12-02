@@ -132,18 +132,21 @@ function renderScene() {
       <div class="muted small">Tints the map and tokens for everyone. Each map keeps its own time. Cave is pitch black except around lights.</div>
       <div class="fxrow"><button data-act="scflash" title="A lightning flash on everyone's screen">⚡ Lightning</button><button data-act="scrumble" title="Shake the map for everyone for a second">Rumble</button></div></div>`;
   return `<div class="scene">${todBox}
-    <div class="srow camprow"><button class="sgo" data-act="sccamp" title="Fade to night: a campfire with the party sitting around it">🔥 Make Camp</button>${live.on && live.camp ? `<button data-act="scdawn" title="Morning comes: the camp fades back to the map">🌅 Dawn</button>` : ""}</div>
-    <div class="srow campurl"><input type="text" data-act="campurl" placeholder="Camp backdrop link (blank = the night video)" value="${esc(campUrl)}"><button data-act="campick" title="Choose the camp backdrop from your Owlbear uploads">My uploads</button>${campUrl ? `<button class="pdel" data-act="campclear" title="Back to the night video">✕</button>` : ""}</div>
+    <div class="sbox campbox"><div class="shead">🔥 Camp</div>
+      <div class="sprev cprev">${mediaTag(campUrl || DEFAULT_CAMP(), campUrl ? lsGet(CAMP_URL_KEY + "/kind") : "video", "sp")}</div>
+      <div class="srow"><input type="text" data-act="campurl" placeholder="Camp link (blank = the night video)" value="${esc(campUrl)}"><button data-act="campick" title="Choose the camp backdrop from your Owlbear uploads">My uploads</button>${campUrl ? `<button class="pdel" data-act="campclear" title="Back to the night video">✕</button>` : ""}</div>
+      <div class="srow"><button class="sgo" data-act="sccamp" title="Fade to night: a campfire with the party sitting around it">🔥 Make Camp</button>${live.on && live.camp ? `<button data-act="scdawn" title="Morning comes: the camp fades back to the map">🌅 Dawn</button>` : ""}</div></div>
     ${live.on ? `<div class="slive"><b>Live:</b> ${esc(live.title || (live.camp ? "Camp" : "untitled scene"))}
       <button data-act="scpeek" title="Hide the scene for you only, so you can work on the map">${scenePeek ? "Back to scene" : "Peek"}</button>
       <button class="send" data-act="scend" title="Fade the scene out for everyone">End scene</button></div>` : ""}
-    <div class="sprev">${d.url ? mediaTag(d.url, d.kind, "sp") : `<div class="sp empty">Pick a picture or paste a link</div>`}
+    <div class="sbox"><div class="shead">🖼 Scene</div>
+    <div class="sprev scprev">${d.url ? mediaTag(d.url, d.kind, "sp") : `<div class="sp empty">Pick a picture or paste a link</div>`}
       <div class="scap"><div class="t">${esc(d.title)}</div><div class="s">${esc(d.sub)}</div></div></div>
     <div class="srow"><input type="text" data-act="scurl" placeholder="Image, GIF or video link" value="${esc(d.url)}"><button data-act="scpick" title="Choose from your Owlbear uploads">My uploads</button></div>
     <input type="text" data-act="sctitle" placeholder="Caption (e.g. The Rusty Tankard)" value="${esc(d.title)}">
     <input type="text" data-act="scsub" placeholder="Small line under it (optional)" value="${esc(d.sub)}">
     <div class="srow"><button class="sgo" data-act="scshow" ${d.url ? "" : "disabled"}>${live.on ? (same ? "Showing" : "Update scene") : "Show scene"}</button>
-      <button data-act="scsave" ${d.url ? "" : "disabled"} title="Keep this backdrop and caption for later">Save preset</button></div>
+      <button data-act="scsave" ${d.url ? "" : "disabled"} title="Keep this backdrop and caption for later">Save preset</button></div></div>
     ${presets.length ? `<div class="spresets"><div class="muted small">Presets</div>${presets.map((x, i) => `<div class="spre">
       ${mediaTag(x.url, x.kind, "spt")}<span>${esc(x.title || "Untitled")}</span>
       <button data-act="scload" data-i="${i}" title="Load into the editor">Edit</button><button class="sgo" data-act="scquick" data-i="${i}" title="Show it now">Show</button><button class="pdel" data-act="scdel" data-i="${i}" title="Delete preset">✕</button></div>`).join("")}</div>` : ""}
@@ -1001,13 +1004,19 @@ app.addEventListener("input", (ev) => {
   const el = ev.target;
   if (el.dataset.act === "todt") { queueTod(Number(el.value) / 1000); return; }
   if (el.dataset.cp && cp && el.tagName === "INPUT") { cp[el.dataset.cp] = el.value; return; }
-  if (el.dataset.act === "campurl") { lsSet(CAMP_URL_KEY, el.value.trim()); lsSet(CAMP_URL_KEY + "/kind", ""); return; }
+  if (el.dataset.act === "campurl") {
+    const v = el.value.trim();
+    lsSet(CAMP_URL_KEY, v); lsSet(CAMP_URL_KEY + "/kind", "");
+    const cp0 = app.querySelector(".cprev");
+    if (cp0) cp0.innerHTML = mediaTag(v || DEFAULT_CAMP(), v ? "" : "video", "sp");
+    return;
+  }
   if (el.dataset.act === "scurl" || el.dataset.act === "sctitle" || el.dataset.act === "scsub") {
     const d = sceneDraft || (sceneDraft = { url: "", kind: "", title: "", sub: "" });
     if (el.dataset.act === "scurl") { d.url = directLink(el.value); d.kind = ""; }
     if (el.dataset.act === "sctitle") d.title = el.value;
     if (el.dataset.act === "scsub") d.sub = el.value;
-    const prev = app.querySelector(".sprev");
+    const prev = app.querySelector(".scprev");
     if (prev) {
       if (el.dataset.act === "scurl") prev.querySelector(".sp").outerHTML = d.url ? mediaTag(d.url, d.kind, "sp") : `<div class="sp empty">Pick a picture or paste a link</div>`;
       prev.querySelector(".scap .t").textContent = d.title;

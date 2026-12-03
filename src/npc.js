@@ -73,6 +73,16 @@ const DETAILS = ["a crooked nose", "ink-stained fingers", "a scar across one che
   "a wide, easy smile", "squints at everything", "a fine hat, badly dented", "chipped, painted nails", "a nervous laugh",
   "rings on every finger", "sunburnt and peeling", "a clerk's neat collar", "a fishing hook stuck in their sleeve",
   "a prayer charm they keep touching", "soot on their face"];
+// and how they sound: a voice, a habit, and about half the time an accent to lean on
+const VOICES = ["gravelly", "nasal", "breathy", "booming", "squeaky", "raspy", "sing-song", "flat and bored", "deep and slow",
+  "high and quick", "warm and husky", "thin and reedy", "hoarse", "honey-smooth", "wheezy", "crisp and clipped"];
+const HABITS = ["talks too fast", "takes long pauses", "ends everything like a question", "far too formal", "calls everyone \"friend\"",
+  "half whispers", "laughs at their own jokes", "stutters when nervous", "drops the ends of words", "repeats your last few words",
+  "swears creatively", "sighs before answering", "never uses names", "talks about themselves in the third person",
+  "trails off mid-sentence", "loves a long word they use wrong", "hums between sentences", "clicks their tongue a lot"];
+const ACCENTS = ["a Scottish burr", "an Irish lilt", "a Cockney twang", "a posh, clipped accent", "a West Country farmer's drawl",
+  "a French accent", "a German accent", "a Russian accent", "an Italian accent", "a Spanish accent", "a Southern drawl",
+  "an Australian twang", "a Scandinavian sing-song", "a Welsh lilt", "a Yorkshire accent", "a New York accent", "a Dutch accent"];
 const pick = (l) => l[die(l.length) - 1];
 
 export function rollPlace(place, rareText = loadRare()) {
@@ -85,6 +95,8 @@ export function rollPlace(place, rareText = loadRare()) {
   }
   if (isStrange(res.name)) { res.strange = pick(STRANGE); res.name = res.strange; }
   res.look = `${pick(AGES)}, ${pick(BUILDS)}, ${pick(DETAILS)}.`;
+  const v = `${pick(VOICES)} voice, ${pick(HABITS)}`;
+  res.voice = (die(2) === 1 ? `${v}, ${pick(ACCENTS)}` : v).replace(/^./, (c) => c.toUpperCase()) + ".";
   return res;
 }
 // how the roll went, in one short line: "d100: 97 Rare · d20: 13 Something strange · Crystalborn"

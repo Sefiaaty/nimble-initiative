@@ -132,7 +132,7 @@ nForm.addEventListener("submit", (e) => {
   const r = p && rollPlace(p);
   if (!r) return;
   setLastPlace(p.id);
-  nRes.innerHTML = `<b>${escH(r.name)}</b><i>${escH(rollTrail(r))}</i><span>${escH(r.look)}</span>`;
+  nRes.innerHTML = `<b>${escH(r.name)}</b><i>${escH(rollTrail(r))}</i><span>${escH(r.look)}</span><span class="nvoice">🗣 ${escH(r.voice)}</span>`;
   nRes.classList.remove("pop"); void nRes.offsetWidth; nRes.classList.add("pop");
 });
 nForm.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("npc"); });

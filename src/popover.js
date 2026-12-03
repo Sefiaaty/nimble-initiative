@@ -160,7 +160,7 @@ function renderScene() {
 const npcLast = new Map(); // place id -> the last roll for it
 let npcDelArm = "", npcRareOpen = false;
 app.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("nprare")) npcRareOpen = e.target.open; }, true);
-const npcResult = (r) => `<div class="npres"><b>${esc(r.name)}</b> <span class="muted small">${esc(rollTrail(r))}</span><div class="small">${esc(r.look)}</div></div>`;
+const npcResult = (r) => `<div class="npres"><b>${esc(r.name)}</b> <span class="muted small">${esc(rollTrail(r))}</span><div class="small">${esc(r.look)}</div><div class="small">🗣 ${esc(r.voice)}</div></div>`;
 function renderPlaces() {
   const places = loadPlaces();
   return `<div class="sbox npcbox"><div class="shead">👤 Who walks in?</div>

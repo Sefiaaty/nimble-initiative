@@ -2,7 +2,7 @@
 // Players: talking light, raise hand, quick emotes, say (speech bubble), whisper to the GM, BRB, spend Inspiration.
 // GM: soft pings, nudge a player, quiet meter, "ask next", Inspiration, session recap stats.
 import OBR from "@owlbear-rodeo/sdk";
-import { ID, STATE_KEY, TALK_CH, PARTY_KEY, PEEK_KEY, EV_CH, CHAT_BC, gifFrom, sceneOf, partyOf, partyList, barLayout, directLink, isHero, getHeroImages, itemName, slotFor } from "./common.js";
+import { ID, STATE_KEY, TALK_CH, PARTY_KEY, PEEK_KEY, EV_CH, CHAT_BC, NOTE_BC, gifFrom, sceneOf, partyOf, partyList, barLayout, directLink, isHero, getHeroImages, itemName, slotFor } from "./common.js";
 import { CLASS_ICONS, SUBCLASS_ICONS } from "./classIcons.js";
 
 const STATS_KEY = `${ID}/talkstats`; // room metadata: session recap (written by the GM's bar)
@@ -27,6 +27,7 @@ const gifs = new Map();      // pid -> { url, kind, at }  (a GIF from the table 
 const GIF_MS = 8000;
 const chatBc = new BroadcastChannel(CHAT_BC);
 let chatOpen = false, unread = 0;
+let noteOpen = false;
 const whispers = new Map();  // pid -> [{ text, at }]  (GM only)
 const nudged = new Map();    // pid -> at (the GM's spotlight: the card lifts and glows blue, with a "…" bubble)
 const NUDGE_MS = 6000;
@@ -194,7 +195,8 @@ function render() {
       <div class="player">${esc(m.pname || "")}</div>${meter}` };
   });
   patchCards(cards);
-  const extra = `<button class="chatbtn${chatOpen ? " on" : ""}" data-act="chat" title="${chatOpen ? "Hide the table chat" : "Table chat: type and share GIFs without leaving Owlbear"}">💬${!chatOpen && unread ? `<b>${unread > 9 ? "9+" : unread}</b>` : ""}</button>`
+  const extra = `<button class="notebtn${noteOpen ? " on" : ""}" data-act="notes" title="${noteOpen ? "Hide your notepad" : "Your notepad: write during the session, download it at the end"}">📝</button>`
+    + `<button class="chatbtn${chatOpen ? " on" : ""}" data-act="chat" title="${chatOpen ? "Hide the table chat" : "Table chat: type and share GIFs without leaving Owlbear"}">💬${!chatOpen && unread ? `<b>${unread > 9 ? "9+" : unread}</b>` : ""}</button>`
     + (gm ? `<button class="bell ${gmBell ? "on" : ""}" data-act="bell" title="${gmBell ? "Pings on (hands, whispers, Inspiration)" : "Click to turn on soft pings for you"}">${gmBell ? "🔔" : "🔕"}</button>` : "")
     + (mic.note && (mic.state === "blocked" || mic.state === "lost") ? `<div class="note">${esc(mic.note)}</div>` : "");
   if (extra !== lastHtml) { extras.innerHTML = extra; lastHtml = extra; }
@@ -372,11 +374,15 @@ let spendArm = null;
 function noteUnread(pid) { if (!chatOpen && pid !== me.id) unread += 1; }
 chatBc.onmessage = (e) => { const d = e.data || {}; if ("chatState" in d) { chatOpen = !!d.chatState; if (chatOpen) unread = 0; render(); } };
 chatBc.postMessage({ ask: "state" });
+const noteBc = new BroadcastChannel(NOTE_BC);
+noteBc.onmessage = (e) => { const d = e.data || {}; if ("noteState" in d) { noteOpen = !!d.noteState; render(); } };
+noteBc.postMessage({ ask: "state" });
 
 async function act(a, el) {
   const pid = el.dataset.pid;
   switch (a) {
     case "chat": chatBc.postMessage({ chat: "toggle" }); return;
+    case "notes": noteBc.postMessage({ note: "toggle" }); return;
     case "mic":
       if (mic.state === "on" && mic.helper) { try { helper && helper.close(); } catch (_) {} helper = null; micOff(); }
       else if (mic.state === "on") micOff();

@@ -1,7 +1,7 @@
 // The GM's little bird in the corner: its speech bubble pops up whenever the GM talks (everyone sees it).
 // The GM can also type a line for it to say: everyone sees the words in its bubble, and a line ending in ! is shouted.
 import OBR from "@owlbear-rodeo/sdk";
-import { TALK_CH, EV_CH, TIMER_KEY } from "./common.js";
+import { TALK_CH, EV_CH, TIMER_KEY, NOTE_BC, notesKey } from "./common.js";
 import { loadPlaces, rollPlace, rollTrail, lastPlace, setLastPlace, PLACES_KEY } from "./npc.js";
 
 const micBtn = document.getElementById("mic");
@@ -132,10 +132,26 @@ nForm.addEventListener("submit", (e) => {
   const r = p && rollPlace(p);
   if (!r) return;
   setLastPlace(p.id);
-  nRes.innerHTML = `<b>${escH(r.npcName)}</b><em>${escH(r.name)}</em><i>${escH(rollTrail(r))}</i><span>${escH(r.look)}</span><span class="nvoice">🗣 ${escH(r.voice)}</span>`;
+  lastNpc = r;
+  nRes.innerHTML = `<b>${escH(r.npcName)}</b><em>${escH(r.name)}</em><i>${escH(rollTrail(r))}</i><span>${escH(r.look)}</span><span class="nvoice">🗣 ${escH(r.voice)}</span><button type="button" class="nnote" title="Add this NPC to your notepad">📝</button>`;
   nRes.classList.remove("pop"); void nRes.offsetWidth; nRes.classList.add("pop");
 });
 nForm.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("npc"); });
+// put the NPC in my notepad, so they're in the session notes at the end
+let lastNpc = null;
+const noteBc = new BroadcastChannel(NOTE_BC);
+nRes.addEventListener("click", (e) => {
+  const b = e.target.closest(".nnote");
+  if (!b || !lastNpc) return;
+  const r = lastNpc, k = notesKey(OBR.room.id);
+  let cur = "";
+  try { cur = localStorage.getItem(k) || ""; } catch (_) {}
+  const line = `**${r.npcName}** (${r.name}). ${r.look} ${r.voice}`;
+  try { localStorage.setItem(k, cur + (cur && !cur.endsWith("\n") ? "\n" : "") + line + "\n"); } catch (_) {}
+  noteBc.postMessage({ added: true });
+  noteBc.postMessage({ note: "open" });
+  b.textContent = "✓"; b.disabled = true;
+});
 // the Scene tab saves places as you type; keep the list in step
 window.addEventListener("storage", (e) => { if (e.key === PLACES_KEY && document.body.classList.contains("npc")) fillPlaces(); });
 function startTimer(sec) {

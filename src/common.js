@@ -24,6 +24,8 @@ export const CAMP_CH = `${ID}/camp`;      // broadcast: pokes, burned notes and 
 export const CAMPSTATE_KEY = `${ID}/campstate`; // room metadata: is the fire out, who holds the waterskin (for the camp started at `at`)
 export const EV_CH = `${ID}/party-ev`;      // broadcast: party bar heartbeats and events (say, gif, emotes...)
 export const GIPHY_KEY = `${ID}/giphy`;     // room metadata: the GM's GIPHY key, for GIF search in the chat
+export const NOTE_BC = "nimble-notes";       // BroadcastChannel between this browser's extension frames: notepad open/close/move, added lines
+export const notesKey = (roomId) => `${ID}/notes/${roomId || "room"}`; // this browser: my session notes for this room
 export const CHAT_BC = "nimble-chat";       // BroadcastChannel between this browser's extension frames: chat open/close, log updates
 export const chatLogKey = (roomId) => `${ID}/chatlog/${roomId || "room"}`; // this browser: the table chat so far
 // A GIF or picture link someone pasted, made into something we can show: { url, kind: "img" | "video" } or null.

@@ -174,3 +174,5 @@ body.camping #bar{opacity:0;pointer-events:none}
 .chatbtn.on{background:#2e7d4f}
 .chatbtn b{display:inline-block;margin-left:3px;min-width:16px;padding:0 4px;border-radius:8px;background:#d62b1f;color:#fff;font:800 11px/16px "Barlow Condensed",sans-serif}
 .gmtools{flex-wrap:wrap;align-content:flex-end;padding:0 2px;box-sizing:border-box}
+.notebtn{position:fixed;right:2px;bottom:40px;z-index:7;border:0;border-radius:12px;padding:3px 8px;background:rgba(23,18,14,.8);color:#efe6d2;font-size:15px;cursor:pointer}
+.notebtn.on{background:#2e7d4f}

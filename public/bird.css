@@ -77,3 +77,7 @@ body.gm.npc #nform{display:flex}
 @keyframes npop{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}
 #nform .nres .nvoice{color:#d9cfff}
 #nform .nres em{font:700 12.5px system-ui,sans-serif;font-style:normal;color:#bb99ff;margin-top:-1px}
+#nform .nres{position:relative}
+#nform .nres .nnote{position:absolute;right:0;top:0;flex:none;width:auto;padding:2px 6px;font:700 13px system-ui,sans-serif;background:#3a3027;color:#efe6d2}
+#nform .nres b{padding-right:30px}
+#nform .nres .nnote:disabled{opacity:.7}

@@ -1,7 +1,7 @@
 // Background script: context menus, cleanup, auto movement and GM-only minion group links.
 import OBR, { buildCurve, buildEffect, buildImage, buildLabel, buildShape } from "@owlbear-rodeo/sdk";
 import {
-  ID, TALK_CH, EV_CH, CHAT_BC, chatLogKey, HERO_FLAG, HEROES_KEY, MON_KEY, OPEN_KEY, GROUP_COLORS, STATE_KEY, partyOf, partyList, barLayout, sceneOf, PEEK_KEY, SCENE_CH, CAMP_CH, SCENE_KEY, BAR_HIDDEN_KEY, condDef, COND_ORDER, TOD_KEY, todOf, todLook, LIGHT_KEY, LIGHT_TOOL, LIGHT_MAX, LIGHTS_OFF_KEY, WATER_KEY, WATER_MAX, WATER_STYLES, waterOf, FX_CH, isLightMarker, CARRY_KINDS, CARRY_LAST_KEY, LIGHT_PRESETS, lightPreset, lightOf, hexRgb,
+  ID, TALK_CH, EV_CH, CHAT_BC, NOTE_BC, chatLogKey, HERO_FLAG, HEROES_KEY, MON_KEY, OPEN_KEY, GROUP_COLORS, STATE_KEY, partyOf, partyList, barLayout, sceneOf, PEEK_KEY, SCENE_CH, CAMP_CH, SCENE_KEY, BAR_HIDDEN_KEY, condDef, COND_ORDER, TOD_KEY, todOf, todLook, LIGHT_KEY, LIGHT_TOOL, LIGHT_MAX, LIGHTS_OFF_KEY, WATER_KEY, WATER_MAX, WATER_STYLES, waterOf, FX_CH, isLightMarker, CARRY_KINDS, CARRY_LAST_KEY, LIGHT_PRESETS, lightPreset, lightOf, hexRgb,
   getHeroImages, heroLinks, getState, setState, updateState, addTokens, maxMoved,
   TIMER_KEY, timerOf,
 } from "./common.js";
@@ -727,6 +727,66 @@ ${sum}  I *= glow;
   setInterval(runChat, 2000); // follows window resizes
   runChat();
 
+  // ---- my notepad: a panel on the right, opened from the party bar; each person's notes stay in their browser ----
+  const NOTE_ID = `${ID}/notes`, NOTE_OPEN = `${ID}/notesOpen`, NOTE_POS = `${ID}/notesPos`;
+  const NOTE_W = 300;
+  let notePos = null; // its left edge and bottom edge (null = the default spot)
+  try { const v = JSON.parse(localStorage.getItem(NOTE_POS) || "null"); if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) notePos = v; } catch (_) {}
+  const noteBc = new BroadcastChannel(NOTE_BC);
+  let noteOpen = false;
+  try { noteOpen = localStorage.getItem(NOTE_OPEN) === "1"; } catch (_) {}
+  let noteKey = "", noteRaise = false;
+  const noteHome = (vw, vh) => ({ x: vw - NOTE_W - 12, y: vh - 240 });
+  async function syncNote() {
+    const vw = await OBR.viewport.getWidth();
+    const vh = await OBR.viewport.getHeight();
+    const key = noteOpen ? `${vw}x${vh}@${notePos ? `${notePos.x},${notePos.y}` : "home"}` : "off";
+    if (key === noteKey && !noteRaise) return;
+    if (!noteOpen) { await OBR.popover.close(NOTE_ID); noteKey = key; noteRaise = false; return; }
+    if (noteRaise || noteKey !== "off") { noteRaise = false; await OBR.popover.close(NOTE_ID); }
+    const home = noteHome(vw, vh);
+    const height = Math.max(220, Math.min(460, home.y - 70));
+    const at = notePos || home;
+    const left = Math.max(0, Math.min(vw - NOTE_W - 8, at.x));
+    const bottom = Math.max(height + 8, Math.min(vh - 8, at.y));
+    await OBR.popover.open({
+      id: NOTE_ID, url: pageUrl("note.html"),
+      width: NOTE_W, height,
+      anchorReference: "POSITION", anchorPosition: { left, top: bottom },
+      anchorOrigin: { horizontal: "LEFT", vertical: "BOTTOM" }, transformOrigin: { horizontal: "LEFT", vertical: "BOTTOM" },
+      hidePaper: true, disableClickAway: true, marginThreshold: 0,
+    });
+    noteKey = key;
+  }
+  let noteBusy = Promise.resolve();
+  const runNote = () => { noteBusy = noteBusy.then(syncNote).catch((err) => console.warn("[nimble notes]", err)); };
+  const setNote = (open) => {
+    noteOpen = open;
+    try { localStorage.setItem(NOTE_OPEN, open ? "1" : "0"); } catch (_) {}
+    runNote();
+    noteBc.postMessage({ noteState: noteOpen });
+  };
+  async function moveNote(m) {
+    if (m.home) notePos = null;
+    else {
+      const vw = await OBR.viewport.getWidth(), vh = await OBR.viewport.getHeight();
+      const from = notePos || noteHome(vw, vh);
+      notePos = { x: Math.round(from.x + (Number(m.dx) || 0)), y: Math.round(from.y + (Number(m.dy) || 0)) };
+    }
+    try { localStorage.setItem(NOTE_POS, JSON.stringify(notePos)); } catch (_) {}
+    runNote();
+  }
+  noteBc.onmessage = (e) => {
+    const d = e.data || {};
+    if (d.note === "toggle") setNote(!noteOpen);
+    else if (d.note === "open") setNote(true);
+    else if (d.note === "close") setNote(false);
+    else if (d.ask === "state") noteBc.postMessage({ noteState: noteOpen });
+    else if (d.noteMove) moveNote(d.noteMove);
+  };
+  setInterval(runNote, 2000);
+  runNote();
+
   // ---- the GM's hourglass, at the top of everyone's screen while it runs ----
   const TIMER_ID = `${ID}/hourglass`;
   let timerKey = "", timerRaise = false;
@@ -857,6 +917,7 @@ ${sum}  I *= glow;
     barRaise = true; runBar(); // keep the party bar on top of the backdrop
     birdRaise = true; runBird();
     chatRaise = true; runChat();
+    noteRaise = true; runNote();
     timerRaise = true; runTimer();
   }
   // while the GM peeks at the map, rolls made inside the scene still reach them as a note

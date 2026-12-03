@@ -10,6 +10,7 @@ import {
   SCENE_KEY, PEEK_KEY, SCENE_CH, CAMP_CH, sceneOf, isVideo, BAR_HIDDEN_KEY, directLink, TOD_KEY, todOf, todLook, TOD_NAMES,
   CONDITIONS, condDef, DURATIONS, addCond, removeCond, condsOnCombatEnd, condTimer, setUses, resetUses, COND_ORDER, slotFor, FX_CH,
 } from "./common.js";
+import { loadPlaces, savePlaces, loadRare, saveRare, DEFAULT_RARE, parseSpread, rangeText, rollPlace, rollTrail } from "./npc.js";
 
 const app = document.getElementById("app");
 let role = "PLAYER";
@@ -151,7 +152,48 @@ function renderScene() {
       ${mediaTag(x.url, x.kind, "spt")}<span>${esc(x.title || "Untitled")}</span>
       <button data-act="scload" data-i="${i}" title="Load into the editor">Edit</button><button class="sgo" data-act="scquick" data-i="${i}" title="Show it now">Show</button><button class="pdel" data-act="scdel" data-i="${i}" title="Delete preset">✕</button></div>`).join("")}</div>` : ""}
     <div class="muted small">Everyone sees the scene over the map until you end it. The party bar stays on top. Peek hides it for you only, so you can set up the battle map behind it.</div>
+    ${renderPlaces()}
   </div>`;
+}
+
+// ---- who walks in: each place's mix of ancestries, rolled when an unplanned NPC shows up (GM only) ----
+const npcLast = new Map(); // place id -> the last roll for it
+let npcDelArm = "", npcRareOpen = false;
+app.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("nprare")) npcRareOpen = e.target.open; }, true);
+const npcResult = (r) => `<div class="npres"><b>${esc(r.name)}</b> <span class="muted small">${esc(rollTrail(r))}</span><div class="small">${esc(r.look)}</div></div>`;
+function renderPlaces() {
+  const places = loadPlaces();
+  return `<div class="sbox npcbox"><div class="shead">👤 Who walks in?</div>
+    <div class="muted small">Write each place's mix once, like <i>Human 55, Dwarf 20, Halfling 10, Elf 10, Rare 5</i>. "Rare" rolls again on the rare table. Roll here or with the bird's 👤 button. Only you see it.</div>
+    ${places.map((p) => `<div class="npplace">
+      <div class="srow"><input type="text" data-act="npname" data-pid="${esc(p.id)}" value="${esc(p.name)}" placeholder="Place (e.g. Ironhold)"><button class="sgo" data-act="nproll" data-pid="${esc(p.id)}" title="Who walks in here?">🎲 Roll</button><button class="pdel${npcDelArm === p.id ? " sure" : ""}" data-act="npdel" data-pid="${esc(p.id)}" title="Delete this place">${npcDelArm === p.id ? "Delete?" : "✕"}</button></div>
+      <textarea data-act="npspread" data-pid="${esc(p.id)}" rows="2" placeholder="Human 60, Dwarf 15, Halfling 10, Elf 10, Rare 5">${esc(p.spread)}</textarea>
+      <div class="npranges muted small">${esc(rangeText(parseSpread(p.spread)))}</div>
+      ${npcLast.has(p.id) ? npcResult(npcLast.get(p.id)) : ""}
+    </div>`).join("")}
+    <div class="srow"><button data-act="npadd">+ Add a place</button></div>
+    <details class="nprare" ${npcRareOpen ? "open" : ""}><summary class="small">Rare table</summary>
+      <textarea data-act="nprare" rows="3">${esc(loadRare())}</textarea>
+      <div class="npranges muted small">${esc(rangeText(parseSpread(loadRare())))}</div>
+      <div class="srow"><button data-act="nprarereset">Back to the default</button><span class="muted small">"Something strange" picks one of the odd exotic ancestries.</span></div>
+    </details>
+  </div>`;
+}
+function handlePlaces(act, el) {
+  const pid = el.dataset.pid;
+  const places = loadPlaces();
+  if (act === "npadd") { places.push({ id: Date.now().toString(36), name: "", spread: "" }); savePlaces(places); npcDelArm = ""; render(); return; }
+  if (act === "npdel") {
+    if (npcDelArm !== pid) { npcDelArm = pid; render(); return; }
+    savePlaces(places.filter((p) => p.id !== pid)); npcLast.delete(pid); npcDelArm = ""; render(); return;
+  }
+  if (act === "nproll") {
+    const p = places.find((x) => x.id === pid);
+    const r = p && rollPlace(p);
+    if (!r) { OBR.notification.show("Write this place's mix first, like Human 60, Dwarf 20, Rare 5", "WARNING"); return; }
+    npcLast.set(pid, r); npcDelArm = ""; render(); return;
+  }
+  if (act === "nprarereset") { saveRare(DEFAULT_RARE); render(); return; }
 }
 
 async function showScene(x) {
@@ -337,7 +379,7 @@ function row(e) {
 
 // ---- time of day (writes are throttled while dragging) ----
 let sceneMd = {};
-const typingInScene = () => { const a = document.activeElement; return tab === "scene" && !!a && a.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(a.type) && app.contains(a); };
+const typingInScene = () => { const a = document.activeElement; return tab === "scene" && !!a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(a.type))) && app.contains(a); };
 let todPending = null, todTimer = null;
 function queueTod(t) {
   todPending = t;
@@ -523,6 +565,7 @@ async function handle(act, el) {
   }
   if (act === "condrm") { await updateState((s) => { const e = find(s, id); if (!e) return false; removeCond(e, el.dataset.cid); }); return; }
   if (act.startsWith("sc")) return handleScene(act, el);
+  if (act.startsWith("np")) return handlePlaces(act, el);
   if (act === "roll") { await rollDice(el.dataset.n, el.dataset.what); return; }
   if (act === "rollto") { rollTarget = rollTarget === "self" ? "everyone" : "self"; try { localStorage.setItem(ROLL_PREF, rollTarget); } catch (_) {} render(); return; }
   if (act === "tab") { tab = el.dataset.t; if (tab === "party") await loadHeroNames(); render(); return; }
@@ -991,7 +1034,7 @@ async function handleLib(act, el) {
 // ================================================================ events
 app.addEventListener("click", (ev) => {
   const el = ev.target.closest("[data-act]");
-  if (!el || el.disabled || el.tagName === "INPUT" || el.tagName === "LABEL") return;
+  if (!el || el.disabled || el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "LABEL") return;
   handle(el.dataset.act, el);
 });
 app.addEventListener("keydown", (ev) => {
@@ -1004,6 +1047,21 @@ app.addEventListener("input", (ev) => {
   const el = ev.target;
   if (el.dataset.act === "todt") { queueTod(Number(el.value) / 1000); return; }
   if (el.dataset.cp && cp && el.tagName === "INPUT") { cp[el.dataset.cp] = el.value; return; }
+  if (el.dataset.act === "npname" || el.dataset.act === "npspread") {
+    const places = loadPlaces(), p = places.find((x) => x.id === el.dataset.pid);
+    if (!p) return;
+    p[el.dataset.act === "npname" ? "name" : "spread"] = el.value;
+    savePlaces(places);
+    const box = el.closest(".npplace"), pr = box && box.querySelector(".npranges");
+    if (pr && el.dataset.act === "npspread") pr.textContent = rangeText(parseSpread(el.value));
+    return;
+  }
+  if (el.dataset.act === "nprare") {
+    saveRare(el.value);
+    const pr = el.parentElement.querySelector(".npranges");
+    if (pr) pr.textContent = rangeText(parseSpread(el.value));
+    return;
+  }
   if (el.dataset.act === "campurl") {
     const v = el.value.trim();
     lsSet(CAMP_URL_KEY, v); lsSet(CAMP_URL_KEY + "/kind", "");

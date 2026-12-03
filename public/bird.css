@@ -58,3 +58,20 @@ body.words #bubble{opacity:0!important}
 #gif img,#gif video{display:block;height:74px;width:auto;max-width:170px;object-fit:cover}
 body.pic #gif{opacity:1;transform:scale(1)}
 body.pic #bubble,body.pic #say{opacity:0!important}
+/* who walks in: the GM rolls an NPC's ancestry for a place (only the GM sees it) */
+#nbtn{position:absolute;right:4px;top:114px;display:none;font-size:14px;line-height:1;padding:4px 6px;border-radius:9px;border:0;cursor:pointer;background:rgba(30,34,49,.85);color:#fff;opacity:.25;transition:opacity .2s}
+body.gm #nbtn{display:block}
+body.gm:hover #nbtn,body.npc #nbtn{opacity:1}
+#nform{position:absolute;left:4px;right:38px;top:4px;display:none;margin:0;flex-direction:column;gap:5px;background:rgba(30,34,49,.95);border:2px solid #2a1d1a;border-radius:10px;padding:5px}
+body.gm.npc #nform{display:flex}
+#nform .tq{display:flex;gap:3px}
+#nform select{flex:1;min-width:0;font:600 12px system-ui,sans-serif;padding:3px 4px;border-radius:7px;border:0;background:#fffaf0;color:#17120e;outline:none}
+#nform button{flex:0 0 34px;border:0;border-radius:7px;padding:3px 0;background:#bb99ff;color:#000;font:700 13px system-ui,sans-serif;cursor:pointer}
+#nform button:disabled{opacity:.45;cursor:default}
+#nform .nres{display:flex;flex-direction:column;gap:2px;color:#fff;font:12px/1.25 system-ui,sans-serif}
+#nform .nres:empty{display:none}
+#nform .nres b{font:800 17px/1.1 system-ui,sans-serif;color:#ffe9a8}
+#nform .nres i{font-style:normal;font-size:10.5px;color:#ffffffa0}
+#nform .nres .nnone{color:#ffffffc0}
+#nform .nres.pop b{animation:npop .35s cubic-bezier(.3,1.6,.6,1)}
+@keyframes npop{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}

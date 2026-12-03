@@ -2,6 +2,7 @@
 // The GM can also type a line for it to say: everyone sees the words in its bubble, and a line ending in ! is shouted.
 import OBR from "@owlbear-rodeo/sdk";
 import { TALK_CH, EV_CH, TIMER_KEY } from "./common.js";
+import { loadPlaces, rollPlace, rollTrail, lastPlace, setLastPlace, PLACES_KEY } from "./npc.js";
 
 const micBtn = document.getElementById("mic");
 const sayBtn = document.getElementById("saybtn");
@@ -81,6 +82,7 @@ micBtn.addEventListener("click", () => (micOn ? micOff() : openHelper(true)));
 // typing a line for the bird
 sayBtn.addEventListener("click", () => {
   const open = !document.body.classList.contains("typing");
+  document.body.classList.remove("timing", "npc");
   document.body.classList.toggle("typing", open);
   if (open) { input.value = ""; input.focus(); }
 });
@@ -97,9 +99,45 @@ const tBtn = document.getElementById("tbtn");
 const tForm = document.getElementById("tform");
 tBtn.addEventListener("click", () => {
   const open = !document.body.classList.contains("timing");
-  document.body.classList.remove("typing");
+  document.body.classList.remove("typing", "npc");
   document.body.classList.toggle("timing", open);
 });
+// who walks in: roll an NPC's ancestry for a place (the GM's own mixes, from the Scene tab). Only the GM sees it.
+const nBtn = document.getElementById("nbtn");
+const nForm = document.getElementById("nform");
+const nSel = nForm.querySelector(".nplace");
+const nRes = nForm.querySelector(".nres");
+const escH = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function fillPlaces() {
+  const places = loadPlaces().filter((p) => p.spread && p.spread.trim());
+  const keep = nSel.value || lastPlace();
+  nSel.innerHTML = places.map((p) => `<option value="${escH(p.id)}">${escH(p.name || "Unnamed place")}</option>`).join("");
+  if (places.some((p) => p.id === keep)) nSel.value = keep;
+  nSel.disabled = !places.length;
+  nForm.querySelector("button").disabled = !places.length;
+  if (!places.length) nRes.innerHTML = `<span class="nnone">No places yet. Add them in the extension's Scene tab.</span>`;
+  else if (nRes.querySelector(".nnone")) nRes.innerHTML = "";
+}
+nBtn.addEventListener("click", () => {
+  const open = !document.body.classList.contains("npc");
+  document.body.classList.remove("typing", "timing");
+  document.body.classList.toggle("npc", open);
+  if (open) fillPlaces();
+});
+nSel.addEventListener("change", () => setLastPlace(nSel.value));
+nForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (me.role !== "GM") return;
+  const p = loadPlaces().find((x) => x.id === nSel.value);
+  const r = p && rollPlace(p);
+  if (!r) return;
+  setLastPlace(p.id);
+  nRes.innerHTML = `<b>${escH(r.name)}</b><i>${escH(rollTrail(r))}</i><span>${escH(r.look)}</span>`;
+  nRes.classList.remove("pop"); void nRes.offsetWidth; nRes.classList.add("pop");
+});
+nForm.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("npc"); });
+// the Scene tab saves places as you type; keep the list in step
+window.addEventListener("storage", (e) => { if (e.key === PLACES_KEY && document.body.classList.contains("npc")) fillPlaces(); });
 function startTimer(sec) {
   if (me.role !== "GM" || !(sec > 0)) return;
   const label = tForm.querySelector(".tlabel").value.trim().slice(0, 40);

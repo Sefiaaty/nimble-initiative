@@ -18,6 +18,11 @@
   <button id="mic" title="Turn on your talking light: the bird's speech bubble shows when you talk">🎙</button>
   <button id="saybtn" title="Type a line for the bird to say (end it with ! to shout)">💬</button>
   <form id="sayform" autocomplete="off"><input type="text" maxlength="120" placeholder="The bird says… (Enter)"></form>
+  <button id="nbtn" title="Who walks in? Roll an NPC's ancestry for a place (only you see it)">👤</button>
+  <form id="nform" autocomplete="off">
+    <div class="tq"><select class="nplace"></select><button type="submit" title="Roll">🎲</button></div>
+    <div class="nres"></div>
+  </form>
   <button id="tbtn" title="Turn over an hourglass for everyone">⏳</button>
   <form id="tform" autocomplete="off">
     <div class="tq"><button type="button" data-s="30">30s</button><button type="button" data-s="60">1m</button><button type="button" data-s="120">2m</button><button type="button" data-s="300">5m</button><button type="button" data-s="600">10m</button></div>

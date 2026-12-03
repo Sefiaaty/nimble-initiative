@@ -249,3 +249,12 @@ button.cond:hover{text-decoration:line-through}
 .scene .sbox{display:flex;flex-direction:column;gap:7px;padding:8px;border-radius:10px;background:color-mix(in srgb,var(--fg) 6%,transparent)}
 .scene .shead{font-weight:700;font-size:14px}
 .scene .cprev{aspect-ratio:auto;height:84px}
+/* the Scene tab: who walks in (each place's mix of ancestries) */
+.scene .npplace{display:flex;flex-direction:column;gap:5px;padding:6px;border-radius:8px;background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.scene textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:14px;color:var(--fg);background:color-mix(in srgb,var(--fg) 8%,transparent);border:1px solid color-mix(in srgb,var(--fg) 15%,transparent);border-radius:7px;padding:5px 8px}
+.scene .npranges{line-height:1.35;overflow-wrap:anywhere}
+.scene .npres{padding:6px 8px;border-radius:7px;background:color-mix(in srgb,var(--accent) 16%,transparent);border-left:3px solid var(--accent)}
+.scene .npres b{font-size:15.5px}
+.scene .pdel.sure{background:#b3261e;color:#fff;font-weight:700}
+.scene .nprare summary{cursor:pointer;color:var(--fg2)}
+.scene .nprare[open]{display:flex;flex-direction:column;gap:5px}

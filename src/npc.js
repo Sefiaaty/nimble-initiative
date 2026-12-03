@@ -65,15 +65,23 @@ function rollRows(rows) {
 const AGES = ["Young", "Young", "Adult", "Adult", "Adult", "Middle-aged", "Middle-aged", "Old", "Old", "Very old"];
 const BUILDS = ["short", "tall", "stocky", "thin", "heavyset", "wiry", "broad-shouldered", "slight"];
 // Sparks (after Mythic Bastionland): two words, one from each column, read together and filled in by the GM.
-// "Painted" + "teeth", "Gravelly" + "whispered". 20 x 20 = 400 pairs each.
+// "Painted" + "teeth", "Gravelly" + "whispered". 40 x 40 = 1,600 pairs each.
 const LOOK_A = ["Crooked", "Scarred", "Painted", "Missing", "Gleaming", "Patched", "Tattooed", "Burnt", "Braided", "Huge",
-  "Tiny", "Filthy", "Jewelled", "Twitching", "Ink-stained", "Bandaged", "Pierced", "Faded", "Spotless", "Sunburnt"];
+  "Tiny", "Filthy", "Jewelled", "Twitching", "Ink-stained", "Bandaged", "Pierced", "Faded", "Spotless", "Sunburnt",
+  "Moss-flecked", "Ash-grey", "Gold-capped", "Salt-crusted", "Bone-white", "Blood-red", "Thorn-scratched", "Rust-stained", "Feathered", "Silvered",
+  "Cracked", "Hollow", "Knotted", "Freckled", "Weathered", "Waxen", "Soot-black", "Copper", "Stitched", "Mismatched"];
 const LOOK_B = ["nose", "hands", "teeth", "eyes", "ears", "hair", "boots", "hat", "coat", "fingers",
-  "neck", "eyebrows", "smile", "belt", "cloak", "gloves", "lips", "chin", "knuckles", "apron"];
+  "neck", "eyebrows", "smile", "belt", "cloak", "gloves", "lips", "chin", "knuckles", "apron",
+  "shoulders", "beard", "scalp", "wrists", "cheeks", "forehead", "pipe", "staff", "satchel", "buttons",
+  "sleeves", "collar", "earrings", "rings", "scarf", "sandals", "walking stick", "hood", "sash", "palms"];
 const VOICE_A = ["Gravelly", "Nasal", "Breathy", "Booming", "Squeaky", "Raspy", "Husky", "Reedy", "Hoarse", "Honeyed",
-  "Wheezy", "Crisp", "Rumbling", "Shrill", "Velvety", "Croaking", "Lisping", "Whistling", "Mumbled", "Bright"];
+  "Wheezy", "Crisp", "Rumbling", "Shrill", "Velvety", "Croaking", "Lisping", "Whistling", "Mumbled", "Bright",
+  "Silken", "Brassy", "Cracked", "Smoky", "Soft", "Thunderous", "Tinny", "Throaty", "Lilting", "Grating",
+  "Muffled", "Sweet", "Wet", "Dry", "Droning", "Piping", "Trembling", "Purring", "Hollow", "Loud"];
 const VOICE_B = ["rushed", "halting", "sing-song", "whispered", "formal", "lazy", "theatrical", "clipped", "rambling", "sharp",
-  "gentle", "bored", "eager", "suspicious", "cheerful", "mournful", "pompous", "nervous", "blunt", "dreamy"];
+  "gentle", "bored", "eager", "suspicious", "cheerful", "mournful", "pompous", "nervous", "blunt", "dreamy",
+  "sly", "weary", "giddy", "solemn", "flirtatious", "grumbling", "preachy", "fawning", "curt", "wistful",
+  "secretive", "boastful", "kindly", "distracted", "bitter", "playful", "careful", "haughty", "frantic", "sleepy"];
 const HABITS = ["ends everything like a question", "calls everyone \"friend\"", "laughs at their own jokes", "stutters when nervous",
   "repeats your last few words", "swears creatively", "sighs before answering", "never uses names", "talks about themselves in the third person",
   "trails off mid-sentence", "loves a long word they use wrong", "hums between sentences", "clicks their tongue a lot",
@@ -83,11 +91,18 @@ const HABITS = ["ends everything like a question", "calls everyone \"friend\"", 
   "snorts when they laugh", "slaps the table to make a point", "always mentions the weather", "haggles over everything",
   "brags about a cousin", "speaks very slowly to strangers", "goes quiet when a guard walks by", "finishes your sentences",
   "says \"as they say\" before made-up sayings", "keeps apologising", "taps the table in a rhythm", "has an opinion on everything",
-  "won't stop eating while they talk"];
+  "won't stop eating while they talk",
+  "sniffs everything you hand them", "speaks in proverbs", "has a name for each of their tools", "keeps score of every favour",
+  "asks where you're from", "laughs at the wrong moments", "warns you about curses", "won't sit with their back to a door",
+  "corrects how you talk", "gives you a nickname at once", "spits before making a promise", "sings under their breath",
+  "talks with their hands", "keeps polishing something", "tells you last night's dream", "asks for news from the road",
+  "swears by a saint nobody has heard of", "has gossip on everyone", "stops to listen to birds", "always about to sneeze"];
 const ACCENTS = ["a Scottish burr", "an Irish lilt", "a Cockney twang", "a posh, clipped accent", "a West Country drawl",
   "a French accent", "a German accent", "a Russian accent", "an Italian accent", "a Spanish accent", "a Southern drawl",
   "an Australian twang", "a Scandinavian sing-song", "a Welsh lilt", "a Yorkshire accent", "a New York accent", "a Dutch accent",
-  "a Texan drawl", "a Geordie accent", "a Greek accent", "a Polish accent", "a Portuguese accent", "a South African accent", "a Boston accent"];
+  "a Texan drawl", "a Geordie accent", "a Greek accent", "a Polish accent", "a Portuguese accent", "a South African accent", "a Boston accent",
+  "a Scouse accent", "a Brummie accent", "a Cajun drawl", "a Minnesota accent", "a Hungarian accent", "a Turkish accent",
+  "a Czech accent", "a Lithuanian accent"];
 const pick = (l) => l[die(l.length) - 1];
 
 export function rollPlace(place, rareText = loadRare()) {

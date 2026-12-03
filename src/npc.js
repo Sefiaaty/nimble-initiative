@@ -3,6 +3,7 @@
 // Kept in the GM's browser (like scene presets); the bird and the Scene tab both read it. Nothing is broadcast.
 import { ID } from "./common.js";
 import { die } from "./dice.js";
+import { nameFor } from "./names.js";
 
 export const PLACES_KEY = `${ID}/npc-places`;  // [{ id, name, spread }]
 export const RARE_KEY = `${ID}/npc-rare`;      // the rare table, same format
@@ -117,6 +118,7 @@ export function rollPlace(place, rareText = loadRare()) {
   res.look = `${pick(AGES)}, ${pick(BUILDS)}. ${pick(LOOK_A)} ${pick(LOOK_B)}.`;
   const v = `${pick(VOICE_A)}, ${pick(VOICE_B)}. ${pick(HABITS).replace(/^./, (c) => c.toUpperCase())}`;
   res.voice = die(2) === 1 ? `${v}. ${pick(ACCENTS).replace(/^./, (c) => c.toUpperCase())}.` : `${v}.`;
+  res.npcName = nameFor(res.name);
   return res;
 }
 // how the roll went, in one short line: "d100: 97 Rare · d20: 13 Something strange · Crystalborn"

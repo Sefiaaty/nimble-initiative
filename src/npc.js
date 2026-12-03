@@ -64,25 +64,30 @@ function rollRows(rows) {
 // a quick look, so the NPC is easy to picture
 const AGES = ["Young", "Young", "Adult", "Adult", "Adult", "Middle-aged", "Middle-aged", "Old", "Old", "Very old"];
 const BUILDS = ["short", "tall", "stocky", "thin", "heavyset", "wiry", "broad-shouldered", "slight"];
-const DETAILS = ["a crooked nose", "ink-stained fingers", "a scar across one cheek", "a missing tooth", "bright, nervous eyes",
-  "a loud laugh", "smells of woodsmoke", "far too much jewellery", "a slight limp", "patched, well-loved clothes",
-  "a hood always up", "tattooed hands", "freckles everywhere", "a voice like gravel", "always chewing something",
-  "a sleeping pet tucked in their coat", "spotless, expensive boots", "hums while they talk", "a burn mark on one hand",
-  "an eyepatch", "an unblinking stare", "fidgets with a coin", "flour on their apron", "muddy to the knees",
-  "a fresh black eye", "brightly dyed hair", "speaks very softly", "a missing finger", "braids threaded with beads",
-  "a wide, easy smile", "squints at everything", "a fine hat, badly dented", "chipped, painted nails", "a nervous laugh",
-  "rings on every finger", "sunburnt and peeling", "a clerk's neat collar", "a fishing hook stuck in their sleeve",
-  "a prayer charm they keep touching", "soot on their face"];
-// and how they sound: a voice, a habit, and about half the time an accent to lean on
-const VOICES = ["gravelly", "nasal", "breathy", "booming", "squeaky", "raspy", "sing-song", "flat and bored", "deep and slow",
-  "high and quick", "warm and husky", "thin and reedy", "hoarse", "honey-smooth", "wheezy", "crisp and clipped"];
-const HABITS = ["talks too fast", "takes long pauses", "ends everything like a question", "far too formal", "calls everyone \"friend\"",
-  "half whispers", "laughs at their own jokes", "stutters when nervous", "drops the ends of words", "repeats your last few words",
-  "swears creatively", "sighs before answering", "never uses names", "talks about themselves in the third person",
-  "trails off mid-sentence", "loves a long word they use wrong", "hums between sentences", "clicks their tongue a lot"];
-const ACCENTS = ["a Scottish burr", "an Irish lilt", "a Cockney twang", "a posh, clipped accent", "a West Country farmer's drawl",
+// Sparks (after Mythic Bastionland): two words, one from each column, read together and filled in by the GM.
+// "Painted" + "teeth", "Gravelly" + "whispered". 20 x 20 = 400 pairs each.
+const LOOK_A = ["Crooked", "Scarred", "Painted", "Missing", "Gleaming", "Patched", "Tattooed", "Burnt", "Braided", "Huge",
+  "Tiny", "Filthy", "Jewelled", "Twitching", "Ink-stained", "Bandaged", "Pierced", "Faded", "Spotless", "Sunburnt"];
+const LOOK_B = ["nose", "hands", "teeth", "eyes", "ears", "hair", "boots", "hat", "coat", "fingers",
+  "neck", "eyebrows", "smile", "belt", "cloak", "gloves", "lips", "chin", "knuckles", "apron"];
+const VOICE_A = ["Gravelly", "Nasal", "Breathy", "Booming", "Squeaky", "Raspy", "Husky", "Reedy", "Hoarse", "Honeyed",
+  "Wheezy", "Crisp", "Rumbling", "Shrill", "Velvety", "Croaking", "Lisping", "Whistling", "Mumbled", "Bright"];
+const VOICE_B = ["rushed", "halting", "sing-song", "whispered", "formal", "lazy", "theatrical", "clipped", "rambling", "sharp",
+  "gentle", "bored", "eager", "suspicious", "cheerful", "mournful", "pompous", "nervous", "blunt", "dreamy"];
+const HABITS = ["ends everything like a question", "calls everyone \"friend\"", "laughs at their own jokes", "stutters when nervous",
+  "repeats your last few words", "swears creatively", "sighs before answering", "never uses names", "talks about themselves in the third person",
+  "trails off mid-sentence", "loves a long word they use wrong", "hums between sentences", "clicks their tongue a lot",
+  "cracks their knuckles", "never meets your eyes", "stares a moment too long", "touches your arm when they talk", "quotes their mother",
+  "counts on their fingers", "answers a question with a question", "keeps glancing at the door", "whistles through their teeth",
+  "talks to their pet instead of you", "interrupts", "agrees with everything", "gets your name wrong every time", "chews on a pipe or a straw",
+  "snorts when they laugh", "slaps the table to make a point", "always mentions the weather", "haggles over everything",
+  "brags about a cousin", "speaks very slowly to strangers", "goes quiet when a guard walks by", "finishes your sentences",
+  "says \"as they say\" before made-up sayings", "keeps apologising", "taps the table in a rhythm", "has an opinion on everything",
+  "won't stop eating while they talk"];
+const ACCENTS = ["a Scottish burr", "an Irish lilt", "a Cockney twang", "a posh, clipped accent", "a West Country drawl",
   "a French accent", "a German accent", "a Russian accent", "an Italian accent", "a Spanish accent", "a Southern drawl",
-  "an Australian twang", "a Scandinavian sing-song", "a Welsh lilt", "a Yorkshire accent", "a New York accent", "a Dutch accent"];
+  "an Australian twang", "a Scandinavian sing-song", "a Welsh lilt", "a Yorkshire accent", "a New York accent", "a Dutch accent",
+  "a Texan drawl", "a Geordie accent", "a Greek accent", "a Polish accent", "a Portuguese accent", "a South African accent", "a Boston accent"];
 const pick = (l) => l[die(l.length) - 1];
 
 export function rollPlace(place, rareText = loadRare()) {
@@ -94,9 +99,9 @@ export function rollPlace(place, rareText = loadRare()) {
     if (rare) { res.rare = rare; res.name = rare.name; }
   }
   if (isStrange(res.name)) { res.strange = pick(STRANGE); res.name = res.strange; }
-  res.look = `${pick(AGES)}, ${pick(BUILDS)}, ${pick(DETAILS)}.`;
-  const v = `${pick(VOICES)} voice, ${pick(HABITS)}`;
-  res.voice = (die(2) === 1 ? `${v}, ${pick(ACCENTS)}` : v).replace(/^./, (c) => c.toUpperCase()) + ".";
+  res.look = `${pick(AGES)}, ${pick(BUILDS)}. ${pick(LOOK_A)} ${pick(LOOK_B)}.`;
+  const v = `${pick(VOICE_A)}, ${pick(VOICE_B)}. ${pick(HABITS).replace(/^./, (c) => c.toUpperCase())}`;
+  res.voice = die(2) === 1 ? `${v}. ${pick(ACCENTS).replace(/^./, (c) => c.toUpperCase())}.` : `${v}.`;
   return res;
 }
 // how the roll went, in one short line: "d100: 97 Rare · d20: 13 Something strange · Crystalborn"

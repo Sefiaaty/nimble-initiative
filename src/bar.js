@@ -85,12 +85,18 @@ function talkOff(pid) {
   talkStart.delete(pid);
   const t1 = Date.now();
   if (isGM()) { st(pid).ms += t1 - t0; statsDirty = true; }
-  const r = (recent.get(pid) || []).filter(([, e]) => t1 - e < 600000);
+  const r = (recent.get(pid) || []).filter(([, e]) => t1 - e < QUIET_WIN);
   r.push([t0, t1]); recent.set(pid, r);
 }
 const airtime = (pid) => ((stats.p[pid] && stats.p[pid].ms) || 0) + (talkStart.has(pid) ? Date.now() - talkStart.get(pid) : 0);
-const recentAir = (pid) => (recent.get(pid) || []).reduce((t, [s, e]) => t + Math.max(0, e - Math.max(s, Date.now() - 600000)), 0)
-  + (talkStart.has(pid) ? Date.now() - talkStart.get(pid) : 0);
+const airSince = (pid, win) => (recent.get(pid) || []).reduce((t, [s, e]) => t + Math.max(0, e - Math.max(s, Date.now() - win)), 0)
+  + (talkStart.has(pid) ? Date.now() - Math.max(talkStart.get(pid), Date.now() - win) : 0);
+const recentAir = (pid) => airSince(pid, 600000);
+// the blue "quiet" hint compares tonight's talk only: the recap totals run across sessions until the GM resets them,
+// so someone who missed a session (or joined the room later) would otherwise stay blue for good
+const QUIET_WIN = 45 * 60000;
+const barStart = Date.now();
+const quietAir = (pid) => airSince(pid, QUIET_WIN);
 async function flushStats() {
   if (!isGM() || !statsDirty) return;
   statsDirty = false;
@@ -124,8 +130,8 @@ function render() {
   // who is "quiet": players with a working mic, here (not BRB), ranked by airtime
   const hadMoment = (pid) => moments.has(pid) && now - moments.get(pid) < MOMENT_MS;
   const eligible = urls.filter((u) => !(p.members[u] || {}).absent).map((u) => (p.members[u] || {}).pid).filter((pid) => pid && live(pid) && live(pid).mic && !live(pid).brb);
-  const longEnough = now - stats.since > 5 * 60000;
-  const byAir = [...eligible].sort((a, b) => airtime(a) - airtime(b));
+  const longEnough = now - barStart > 5 * 60000;
+  const byAir = [...eligible].sort((a, b) => quietAir(a) - quietAir(b));
   const maxAir = Math.max(1, ...eligible.map(airtime));
   const quietSet = gm && longEnough && eligible.length >= 3 ? new Set(byAir.filter((x) => !hadMoment(x)).slice(0, eligible.length >= 6 ? 2 : 1)) : new Set();
   const askNext = gm && eligible.length >= 2 ? [...eligible].filter((x) => !talking.has(x) && !hadMoment(x)).sort((a, b) => recentAir(a) - recentAir(b) || airtime(a) - airtime(b))[0] : null;

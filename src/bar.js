@@ -29,8 +29,10 @@ const chatBc = new BroadcastChannel(CHAT_BC);
 let chatOpen = false, unread = 0;
 let noteOpen = false;
 const whispers = new Map();  // pid -> [{ text, at }]  (GM only)
-const nudged = new Map();    // pid -> at (the GM's spotlight: the card lifts and glows blue, with a "…" bubble)
-const NUDGE_MS = 6000;
+// the GM's spotlight: the card lifts and glows blue with a "…" bubble, and stays that way until the GM clicks 🔦 again.
+// Kept in room metadata so it survives reloads and shows for players who join later.
+const SPOT_KEY = `${ID}/spotlight`;
+const spotlit = () => (roomMd && roomMd[SPOT_KEY]) || {};
 const gmNotes = [];          // private messages from the GM to me: [{ text, at }]
 const moments = new Map();   // pid -> when the GM marked "had a moment" (GM only)
 const MOMENT_MS = 10 * 60000; // for this long they are not flagged as quiet or picked for "ask next"
@@ -154,7 +156,7 @@ function render() {
     const gif = pid && gifs.get(pid);
     const wh = gm && pid && (whispers.get(pid) || []).length;
     const insp = Number(m.insp) || 0;
-    const nudgeOn = pid && nudged.has(pid) && now - nudged.get(pid) < NUDGE_MS;
+    const nudgeOn = !!(pid && spotlit()[pid]);
     const subIcon = m.cls && m.sub ? SUBCLASS_ICONS[`${m.cls}/${m.sub}`] : null;
     const icon = subIcon || (m.cls && CLASS_ICONS[m.cls]) ? `<div class="badge" title="${esc(m.sub ? `${m.sub} (${m.cls})` : m.cls)}"><svg viewBox="0 0 512 512">${subIcon || CLASS_ICONS[m.cls]}</svg></div>` : "";
     const tools = mine ? `<div class="tools">
@@ -169,7 +171,7 @@ function render() {
     const gmTools = gm && !pid ? `<div class="gmtools"><button data-act="frame" data-url="${esc(u)}" title="Move / zoom this picture">✥</button>${absBtn}</div>`
       : gm && pid ? `<div class="gmtools">
         <button data-act="frame" data-url="${esc(u)}" title="Move / zoom this picture">✥</button>
-        <button data-act="nudge" data-pid="${esc(pid)}" title="Spotlight: their card lifts and glows for everyone, with a &quot;…&quot; bubble (and a soft chime for them)">🔦</button>
+        <button class="${nudgeOn ? "on" : ""}" data-act="nudge" data-pid="${esc(pid)}" title="${nudgeOn ? "Spotlight is on: click to turn it off" : "Spotlight: their card lifts and glows for everyone, with a &quot;…&quot; bubble (and a soft chime for them), until you turn it off"}">🔦</button>
         <button data-act="gmmsg" data-pid="${esc(pid)}" title="Private message: pops up on their screen only">✉</button>
         <button data-act="moment" data-pid="${esc(pid)}" title="Had a moment: not flagged as quiet or picked for &quot;ask next&quot; for 10 minutes">★</button>
         <button data-act="insp+" data-url="${esc(u)}" title="Give Inspiration">✦+</button>
@@ -419,8 +421,16 @@ async function act(a, el) {
       gmNotes.length = 0; render(); return;
     case "bell":
       gmBell = !gmBell; if (gmBell) { ensureAudio(); setTimeout(() => chime("ping"), 50); } render(); return;
-    case "nudge":
-      ev({ k: "nudge", pid }); lastTalk.set(pid, Date.now()); return;
+    case "nudge": {
+      if (!isGM()) return;
+      const md = await OBR.room.getMetadata();
+      const cur = { ...(md[SPOT_KEY] || {}) };
+      if (cur[pid]) delete cur[pid];
+      else { cur[pid] = Date.now(); ev({ k: "nudge", pid }); lastTalk.set(pid, Date.now()); }
+      roomMd = { ...roomMd, [SPOT_KEY]: cur }; render();
+      await OBR.room.setMetadata({ [SPOT_KEY]: cur }).catch(() => {});
+      return;
+    }
     case "moment":
       // they just had their spotlight: reset the quiet timer and leave them out of the quiet picks for a while
       lastTalk.set(pid, Date.now()); moments.set(pid, Date.now());
@@ -549,6 +559,7 @@ function onEvent(d) {
     case "hand": break; // the heartbeat carries the hand state
     case "lower": if (pid === me.id) { own.hand = false; saveOwn(); heartbeat(); } break;
     case "emote": emotes.set(pid, { e: String(d.e).slice(0, 4), at: now }); bump(pid, "emotes"); break;
+    case "imgpart": if (Number(d.i) === 0) { lastTalk.set(pid, now); noteUnread(pid); } break; // a picture in the chat
     case "say": says.set(pid, { text: String(d.text).slice(0, 140), at: now }); gifs.delete(pid); lastTalk.set(pid, now); bump(pid, "says"); noteUnread(pid); break;
     case "gif": {
       const g = typeof d.url === "string" && /^https?:\/\//.test(d.url) ? { url: d.url, kind: d.kind === "video" ? "video" : "img" } : gifFrom(d.url);
@@ -558,7 +569,7 @@ function onEvent(d) {
     case "whisper":
       if (isGM()) { const l = whispers.get(pid) || []; l.push({ text: String(d.text).slice(0, 140), at: now }); whispers.set(pid, l); gmPing("ping"); bump(pid, "whispers"); }
       break;
-    case "nudge": nudged.set(pid, now); if (pid === me.id) chime("nudge"); break;
+    case "nudge": if (pid === me.id) chime("nudge"); break; // the glow itself comes from room metadata
     case "gmmsg": // the GM wrote to me privately: it stays above my card until I click "Got it"
       if (d.to === me.id) { gmNotes.push({ text: String(d.text || "").slice(0, 140), at: now }); if (gmNotes.length > 3) gmNotes.shift(); chime("nudge"); }
       break;

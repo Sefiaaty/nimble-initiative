@@ -2,7 +2,7 @@
 // What you send also pops up above your card on the party bar (the GM's above the bird).
 // The background page keeps the log (it never closes); this panel shows it and sends.
 import OBR from "@owlbear-rodeo/sdk";
-import { EV_CH, GIPHY_KEY, CHAT_BC, chatLogKey, gifFrom } from "./common.js";
+import { EV_CH, GIPHY_KEY, CHAT_BC, chatLogKey, gifFrom, PIC_CHUNK, picGet } from "./common.js";
 
 const logEl = document.getElementById("log");
 const form = document.getElementById("send");
@@ -40,6 +40,7 @@ function render() {
   const atBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 40;
   logEl.innerHTML = list.length ? list.map((m) => {
     const who = `<b>${esc(m.name || "Someone")}</b>`;
+    if (m.pic) return `<div class="m${m.gm ? " gm" : ""}${m.pid === me.id ? " me" : ""}">${who}<i>${hhmm(m.at)}</i><span class="pw" data-iid="${esc(m.pic)}">${picCache.has(m.pic) ? `<img class="g pic" src="${picCache.get(m.pic)}" alt="Picture">` : `<span class="pmiss">picture…</span>`}</span></div>`;
     const body = m.url
       ? `<span class="gw" data-url="${esc(m.url)}" data-kind="${m.kind === "video" ? "video" : "img"}">${m.kind === "video" ? `<video class="g" src="${esc(m.url)}" autoplay loop muted playsinline></video>` : `<img class="g" src="${esc(m.url)}" alt="GIF" loading="lazy">`}${star(isFav(m.url))}</span>`
       : esc(m.text);
@@ -47,9 +48,105 @@ function render() {
   }).join("") : `<div class="empty">Say something, or share a GIF. It also pops up above your card on the party bar.</div>`;
   if (atBottom || !render.done) logEl.scrollTop = logEl.scrollHeight;
   render.done = true;
+  // pictures live in IndexedDB: fill them in once they are read
+  for (const w of logEl.querySelectorAll(".pw")) {
+    const id = w.dataset.iid;
+    if (picCache.has(id)) continue;
+    picGet(id).then((data) => {
+      if (data) { picCache.set(id, data); w.innerHTML = `<img class="g pic" src="${data}" alt="Picture">`; const im = w.querySelector("img"); im.addEventListener("load", () => { if (atBottom) logEl.scrollTop = logEl.scrollHeight; }, { once: true }); }
+      else w.innerHTML = `<span class="pmiss">(a picture sent before you joined)</span>`;
+    }).catch(() => {});
+  }
   // a GIF that loads later grows the log, so keep the newest message in view
   for (const g of logEl.querySelectorAll(".g")) g.addEventListener("load", () => { if (atBottom) logEl.scrollTop = logEl.scrollHeight; }, { once: true });
 }
+
+const picCache = new Map(); // iid -> data URL, so a re-render doesn't flicker
+
+// ---------- pasted / dropped pictures ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let sendingPic = false;
+// shrink it so it fits in a few small broadcast messages: at most 1000 px across, then lower the quality as needed
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  let scale = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement("canvas");
+  const webp = (() => { const c = document.createElement("canvas"); c.width = c.height = 1; return c.toDataURL("image/webp").startsWith("data:image/webp"); })();
+  for (let round = 0; round < 6; round++) {
+    canvas.width = Math.max(1, Math.round(bmp.width * scale));
+    canvas.height = Math.max(1, Math.round(bmp.height * scale));
+    const cx = canvas.getContext("2d");
+    cx.fillStyle = "#fff"; cx.fillRect(0, 0, canvas.width, canvas.height); // transparent screenshots get a white back
+    cx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    for (const q of [0.8, 0.68, 0.55]) {
+      const url = canvas.toDataURL(webp ? "image/webp" : "image/jpeg", q);
+      if (url.length <= 190000) return url;
+    }
+    scale *= 0.8;
+  }
+  return null;
+}
+async function sendPicture(file) {
+  if (sendingPic || !file || !/^image\//.test(file.type)) return;
+  sendingPic = true;
+  const was = input.placeholder;
+  input.placeholder = "Sending your picture…";
+  form.classList.add("busy");
+  try {
+    const data = await shrink(file);
+    if (!data) { input.placeholder = "That picture is too big to send, sorry"; await sleep(2500); return; }
+    const iid = newId(), at = Date.now();
+    const n = Math.ceil(data.length / PIC_CHUNK);
+    for (let i = 0; i < n; i++) {
+      await OBR.broadcast.sendMessage(EV_CH, { k: "imgpart", pid: me.id, iid, i, n, at, d: data.slice(i * PIC_CHUNK, (i + 1) * PIC_CHUNK) }, { destination: "ALL" }).catch(() => {});
+      await sleep(70); // spread the pieces out a little so the room doesn't throttle them
+    }
+  } catch (err) {
+    console.warn("[nimble chat] picture", err);
+    input.placeholder = "Couldn't send that picture";
+    await sleep(2500);
+  } finally {
+    input.placeholder = was;
+    form.classList.remove("busy");
+    sendingPic = false;
+  }
+}
+const imageIn = (items) => { for (const it of items || []) { const f = it.kind === "file" || it instanceof File ? (it.getAsFile ? it.getAsFile() : it) : null; if (f && /^image\//.test(f.type)) return f; } return null; };
+document.addEventListener("paste", (e) => {
+  const f = imageIn(e.clipboardData && e.clipboardData.items);
+  if (f) { e.preventDefault(); sendPicture(f); }
+});
+const chatEl = document.getElementById("chat");
+chatEl.addEventListener("dragover", (e) => { if ([...(e.dataTransfer.items || [])].some((i) => i.kind === "file")) { e.preventDefault(); chatEl.classList.add("dropping"); } });
+chatEl.addEventListener("dragleave", (e) => { if (!chatEl.contains(e.relatedTarget)) chatEl.classList.remove("dropping"); });
+chatEl.addEventListener("drop", (e) => {
+  chatEl.classList.remove("dropping");
+  const f = imageIn(e.dataTransfer.files);
+  if (f) { e.preventDefault(); sendPicture(f); }
+});
+const picInput = document.getElementById("picfile");
+document.getElementById("picbtn").addEventListener("click", () => picInput.click());
+picInput.addEventListener("change", () => { const f = picInput.files && picInput.files[0]; picInput.value = ""; if (f) sendPicture(f); });
+// click a picture to see it big, with Save and Open in a new tab
+const lb = document.getElementById("lightbox");
+const lbImg = lb.querySelector("img");
+function showBig(data) {
+  lbImg.src = data;
+  const a = lb.querySelector("a.save");
+  a.href = data;
+  a.download = `table-picture-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.${data.startsWith("data:image/webp") ? "webp" : "jpg"}`;
+  lb.hidden = false;
+}
+lb.addEventListener("click", async (e) => {
+  if (e.target.closest(".open")) {
+    const blob = await (await fetch(lbImg.src)).blob();
+    window.open(URL.createObjectURL(blob), "_blank");
+    return;
+  }
+  if (e.target.closest("a.save")) return;
+  lb.hidden = true;
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !lb.hidden) lb.hidden = true; });
 
 const newId = () => `${me.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 function send(data) {
@@ -94,6 +191,8 @@ head.addEventListener("pointercancel", endDrag);
 head.addEventListener("lostpointercapture", endDrag);
 head.addEventListener("dblclick", (e) => { if (!e.target.closest("button")) bc.postMessage({ chatMove: { home: true } }); });
 logEl.addEventListener("click", (e) => {
+  const pic = e.target.closest(".pic");
+  if (pic) { showBig(pic.src); return; }
   const b = e.target.closest(".fav"), w = b && b.closest(".gw");
   if (!w) return;
   const on = toggleFav({ url: w.dataset.url, kind: w.dataset.kind });

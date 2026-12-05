@@ -1,7 +1,7 @@
 // Background script: context menus, cleanup, auto movement and GM-only minion group links.
 import OBR, { buildCurve, buildEffect, buildImage, buildLabel, buildShape } from "@owlbear-rodeo/sdk";
 import {
-  ID, TALK_CH, EV_CH, CHAT_BC, NOTE_BC, chatLogKey, HERO_FLAG, HEROES_KEY, MON_KEY, OPEN_KEY, GROUP_COLORS, STATE_KEY, partyOf, partyList, barLayout, sceneOf, PEEK_KEY, SCENE_CH, CAMP_CH, SCENE_KEY, BAR_HIDDEN_KEY, condDef, COND_ORDER, TOD_KEY, todOf, todLook, LIGHT_KEY, LIGHT_TOOL, LIGHT_MAX, LIGHTS_OFF_KEY, WATER_KEY, WATER_MAX, WATER_STYLES, waterOf, FX_CH, isLightMarker, CARRY_KINDS, CARRY_LAST_KEY, LIGHT_PRESETS, lightPreset, lightOf, hexRgb,
+  ID, TALK_CH, EV_CH, CHAT_BC, NOTE_BC, chatLogKey, picPut, HERO_FLAG, HEROES_KEY, MON_KEY, OPEN_KEY, GROUP_COLORS, STATE_KEY, partyOf, partyList, barLayout, sceneOf, PEEK_KEY, SCENE_CH, CAMP_CH, SCENE_KEY, BAR_HIDDEN_KEY, condDef, COND_ORDER, TOD_KEY, todOf, todLook, LIGHT_KEY, LIGHT_TOOL, LIGHT_MAX, LIGHTS_OFF_KEY, WATER_KEY, WATER_MAX, WATER_STYLES, waterOf, FX_CH, isLightMarker, CARRY_KINDS, CARRY_LAST_KEY, LIGHT_PRESETS, lightPreset, lightOf, hexRgb,
   getHeroImages, heroLinks, getState, setState, updateState, addTokens, maxMoved,
   TIMER_KEY, timerOf,
 } from "./common.js";
@@ -827,6 +827,7 @@ ${sum}  I *= glow;
     const name = hero ? hero.name : pl ? pl.name : pid === myChatId ? await OBR.player.getName() : "Someone";
     return { name: gm && !hero ? `${name} (GM)` : name, gm };
   }
+  const picParts = new Map(); // iid -> { n, got, have, start }
   OBR.broadcast.onMessage(EV_CH, async (e) => {
     const d = e.data || {};
     if (d.k === "say" || d.k === "gif") {
@@ -837,6 +838,23 @@ ${sum}  I *= glow;
       if (d.k === "gif") { entry.url = d.url; entry.kind = d.kind === "video" ? "video" : "img"; } else entry.text = String(d.text || "").slice(0, 140);
       const l = readLog();
       if (!l.some((x) => x.id === entry.id)) { l.push(entry); writeLog(l); }
+    } else if (d.k === "imgpart" && typeof d.iid === "string" && typeof d.d === "string") {
+      // a pasted picture arrives in pieces: put it back together, keep it, and add it to the log
+      const n = Math.min(Number(d.n) || 0, 60), i = Number(d.i);
+      if (!(n > 0 && i >= 0 && i < n)) return;
+      let p = picParts.get(d.iid);
+      if (!p) { p = { n, got: new Array(n), have: 0, start: Date.now() }; picParts.set(d.iid, p); }
+      if (p.got[i] === undefined) { p.got[i] = d.d; p.have += 1; }
+      for (const [k, v] of picParts) if (Date.now() - v.start > 120000) picParts.delete(k); // gave up on it
+      if (p.have < p.n) return;
+      picParts.delete(d.iid);
+      const data = p.got.join("");
+      if (!/^data:image\/(webp|jpeg|png);base64,/.test(data)) return;
+      await picPut(d.iid, data).catch(() => {});
+      const who = await whoIs(d.pid);
+      const at = Number(d.at) || Date.now();
+      const l = readLog();
+      if (!l.some((x) => x.id === d.iid)) { l.push({ id: d.iid, pid: d.pid, name: who.name, gm: who.gm, at, pic: d.iid }); writeLog(l); }
     } else if (d.k === "chist?" && d.pid !== myChatId && (await OBR.player.getRole()) === "GM") {
       OBR.broadcast.sendMessage(EV_CH, { k: "chist", pid: myChatId, to: d.pid, list: readLog().slice(-40) }, { destination: "ALL" }).catch(() => {});
     } else if (d.k === "chist" && d.to === myChatId && Array.isArray(d.list)) {

@@ -45,3 +45,17 @@ button:hover{background:#4a3d31}
 body.moving header{cursor:grabbing;background:#4a3d31}
 body.moving #chat{outline:2px dashed #ffcf4a;outline-offset:-4px}
 body.moving header .t::after{content:" · let go to move it here";font:600 13px "Barlow Condensed",sans-serif;color:#ffcf4a}
+
+/* pictures: pasted, dropped or picked with 🖼 */
+#picbtn{background:#3d6b8c;padding:4px 7px}
+.m .pic{cursor:zoom-in;max-height:170px;background:#fff}
+.pmiss{display:block;color:#8d8170;font-size:13px;font-style:italic;margin-top:2px}
+#send.busy input{background:#efe6d2}
+#chat.dropping{outline:3px dashed #ffcf4a;outline-offset:-6px}
+#chat.dropping #log::before{content:"Drop the picture to send it";display:block;text-align:center;color:#ffcf4a;font-size:16px;margin:4px 0}
+#lightbox{position:absolute;inset:0;z-index:5;background:rgba(10,8,6,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;cursor:zoom-out}
+#lightbox[hidden]{display:none}
+#lightbox img{max-width:100%;max-height:calc(100% - 40px);object-fit:contain;border-radius:8px;border:2px solid #e9dfc8;background:#fff}
+.lbbar{display:flex;gap:6px}
+.lbbar a,.lbbar button{font:700 14px "Barlow Condensed",sans-serif;border-radius:9px;padding:4px 10px;background:#3a3027;color:#efe6d2;text-decoration:none;cursor:pointer}
+.lbbar a{background:#2e7d4f}

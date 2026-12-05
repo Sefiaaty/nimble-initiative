@@ -13,9 +13,12 @@
     <div id="grid"></div>
     <div id="pfoot"></div>
   </div>
+  <div id="lightbox" hidden><img alt="Picture"><div class="lbbar"><a class="save" title="Save the picture">⬇ Save</a><button type="button" class="open" title="Open it full size in a new tab">↗ Open</button><button type="button" title="Close">✕</button></div></div>
   <form id="send" autocomplete="off">
     <button type="button" id="gifbtn" title="Find a GIF (type words first to search for them)">GIF</button>
-    <input type="text" maxlength="140" placeholder="Say something, or /gif and a few words">
+    <button type="button" id="picbtn" title="Send a picture (or paste a screenshot with Ctrl+V, or drop a picture here)">🖼</button>
+    <input type="file" id="picfile" accept="image/*" hidden>
+    <input type="text" maxlength="140" placeholder="Say something, paste a screenshot, or /gif">
     <button type="submit" id="go">Send</button>
   </form>
 </div>

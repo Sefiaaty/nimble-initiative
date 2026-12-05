@@ -780,3 +780,44 @@ export async function addTokens(items, { forceGroup = false } = {}) {
   });
   return added;
 }
+
+// ---------- pictures in the table chat ----------
+// A broadcast message can carry at most 16 KB, so a pasted picture is shrunk, then sent in pieces of PIC_CHUNK
+// characters and put back together on every screen. Each browser keeps the pictures in IndexedDB
+// (localStorage is too small for them), the newest PIC_KEEP of them.
+export const PIC_CHUNK = 12000;
+export const PIC_KEEP = 60;
+function picDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(`${ID}-pics`, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("pics");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+export async function picPut(id, data) {
+  const db = await picDb();
+  await new Promise((res, rej) => {
+    const tx = db.transaction("pics", "readwrite");
+    const st = tx.objectStore("pics");
+    st.put({ data, at: Date.now() }, id);
+    // drop the oldest once there are too many
+    const all = st.getAll(), keys = st.getAllKeys();
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+    keys.onsuccess = () => {
+      const list = keys.result.map((k, i) => ({ k, at: (all.result && all.result[i] && all.result[i].at) || 0 }));
+      if (list.length > PIC_KEEP) list.sort((a, b) => a.at - b.at).slice(0, list.length - PIC_KEEP).forEach((x) => st.delete(x.k));
+    };
+  });
+  db.close();
+}
+export async function picGet(id) {
+  const db = await picDb();
+  const v = await new Promise((res) => {
+    const g = db.transaction("pics").objectStore("pics").get(id);
+    g.onsuccess = () => res(g.result ? g.result.data : null);
+    g.onerror = () => res(null);
+  });
+  db.close();
+  return v;
+}

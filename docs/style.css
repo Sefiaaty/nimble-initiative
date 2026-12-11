@@ -258,3 +258,10 @@ button.cond:hover{text-decoration:line-through}
 .scene .pdel.sure{background:#b3261e;color:#fff;font-weight:700}
 .scene .nprare summary{cursor:pointer;color:var(--fg2)}
 .scene .nprare[open]{display:flex;flex-direction:column;gap:5px}
+
+.hp .maxb{width:auto;padding:0 7px;font-size:12px;font-weight:600}
+.hp .nohp{flex:1}
+.armorline{display:flex;justify-content:flex-end}
+.armorb{width:auto;height:22px;padding:0 9px;border-radius:7px;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--fg) 10%,transparent);color:var(--fg2)}
+.armorb.medium{background:color-mix(in srgb,#9fb3c8 30%,transparent);color:var(--fg)}
+.armorb.heavy{background:color-mix(in srgb,#6f8bab 55%,transparent);color:#fff}

@@ -283,17 +283,24 @@ function renderInit() {
 }
 
 function hpBlock(e) {
-  if (!e.maxHp || e.kind === "minion") return "";
+  if (e.kind === "minion" || !isGM()) return "";
+  const mon = isMonsterKind(e.kind);
+  if (!e.maxHp && !mon) return "";
   const id = e.items[0];
+  const armorBtn = mon ? `<button class="armorb ${e.armor || "none"}" data-act="armor" data-id="${e.id}" title="Armor: click to change (none, Medium, Heavy)">${e.armor ? cap(e.armor) : "No armor"}</button>` : "";
+  const maxBtn = mon ? `<button class="maxb" data-act="setmax" data-id="${e.id}" title="Set max HP to the number typed">Max</button>` : "";
+  if (!e.maxHp) {
+    return `<div class="hp"><span class="muted small nohp">No HP set</span>
+    <input type="number" min="1" placeholder="HP" data-act="hpamt" data-id="${e.id}" title="Type a max HP, then press Max (or Enter)">${maxBtn}${armorBtn}</div>`;
+  }
   const hp = hpOf(e, id);
   const pct = Math.max(0, Math.min(100, (hp / e.maxHp) * 100));
   const tmp = tempOf(e, id);
-  if (!isGM()) return "";
   return `<div class="hp">
     <div class="bar"><div class="fill ${hp <= e.maxHp / 2 ? "low" : ""}" style="width:${pct}%"></div>${tmp ? `<div class="tmpfill" style="width:${Math.min(100, (tmp / e.maxHp) * 100)}%"></div>` : ""}<span>${hp} / ${e.maxHp} HP${tmp ? ` <em>+${tmp} temp</em>` : ""}</span></div>
     <input type="number" min="0" placeholder="0" data-act="hpamt" data-id="${e.id}" title="Amount (Enter = damage, Shift+Enter = heal)">
-    <button data-act="dmg" data-id="${e.id}" title="Take damage (temp HP goes first)">−</button><button data-act="heal" data-id="${e.id}" title="Heal">+</button><button class="tmpb" data-act="temp" data-id="${e.id}" title="Give temp HP (doesn't stack: keeps the higher)">T</button>
-  </div>`;
+    <button data-act="dmg" data-id="${e.id}" title="Take damage (temp HP goes first)">−</button><button data-act="heal" data-id="${e.id}" title="Heal">+</button><button class="tmpb" data-act="temp" data-id="${e.id}" title="Give temp HP (doesn't stack: keeps the higher)">T</button>${maxBtn}
+  </div>${armorBtn ? `<div class="armorline">${armorBtn}</div>` : ""}`;
 }
 
 function statusBadges(e) {
@@ -301,7 +308,7 @@ function statusBadges(e) {
   if (e.kind === "hero") out.push(`<span class="badge hero">Hero</span>`);
   if (e.kind === "minion") out.push(`<span class="badge minion">Minions</span>`);
   if (e.kind === "legendary") out.push(`<span class="badge legendary">Legendary</span>`);
-  if (e.armor) out.push(`<span class="badge armor ${e.armor}" title="${cap(e.armor)} armor">${cap(e.armor)} armor</span>`);
+  if (e.armor && !(isGM() && isMonsterKind(e.kind) && e.kind !== "minion")) out.push(`<span class="badge armor ${e.armor}" title="${cap(e.armor)} armor">${cap(e.armor)} armor</span>`);
   if (e.maxHp && e.kind !== "minion") {
     const hp = hpOf(e, e.items[0]);
     if (hp <= 0) out.push(e.kind === "legendary" ? `<span class="badge dying">Last Stand</span>` : `<span class="badge dying">Down</span>`);
@@ -524,7 +531,7 @@ function statHtml(m) {
     ${m.bloodied ? `<p class="bl"><b>Bloodied:</b> ${esc(clean(m.bloodied))}</p>` : ""}
     ${m.lastStand ? `<p class="ls"><b>Last Stand:</b> ${esc(clean(m.lastStand))}</p>` : ""}
     ${m.type === "minion" ? `<p class="rules"><b>Minion rules:</b> any damage kills one. Attacks use a single die, can't crit, miss on a 1 and ignore advantage and disadvantage. Minions attacking the same hero add their damage into one attack (Defend or Interpose once against all of it).</p>` : ""}
-    <div class="src"><button class="rollto" data-act="rollto" title="Who sees the rolls you make from this stat block">🎲 Rolls: ${rollTarget === "self" ? "only me" : "everyone"}</button> · <a href="https://nimble.nexus/monsters/${esc(m.nid)}" target="_blank" rel="noopener">nimble.nexus</a></div>`;
+    <div class="src"><button class="rollto" data-act="rollto" title="Who sees the rolls you make from this stat block">🎲 Rolls: ${rollTarget === "self" ? "only me" : "everyone"}</button>${m.house ? " · House stat block" : ` · <a href="https://nimble.nexus/monsters/${esc(m.nid)}" target="_blank" rel="noopener">nimble.nexus</a>`}</div>`;
 }
 
 async function loadStat(e) {
@@ -584,6 +591,29 @@ async function handle(act, el) {
   }
   if (act.startsWith("lib")) return handleLib(act, el);
   if (act.startsWith("pty")) return handleParty(act, el);
+  if (act === "armor") {
+    const next = { "": "medium", medium: "heavy", heavy: "" };
+    await updateState((s) => { const e = find(s, id); if (!e) return false; e.armor = next[e.armor || ""]; });
+    return;
+  }
+  if (act === "setmax") {
+    const inp = app.querySelector(`input[data-act=hpamt][data-id="${id}"]`);
+    const n = Math.round(Math.abs(Number(inp && inp.value) || 0));
+    if (!n) { OBR.notification.show("Type the new max HP in the box first, then press Max.", "INFO"); return; }
+    if (inp) { inp.value = ""; inp.blur(); }
+    await updateState((s) => {
+      const e = find(s, id);
+      if (!e) return false;
+      const old = e.maxHp || 0;
+      e.maxHp = n;
+      e.hpPerHero = 0; // a hand-set max isn't rescaled by party size
+      for (const tid of e.items) {
+        const cur = e.hp[tid];
+        e.hp[tid] = !old || cur === undefined || cur === old ? n : Math.max(0, Math.min(n, cur + (n - old)));
+      }
+    });
+    return;
+  }
   if (act === "dmg" || act === "heal" || act === "temp") {
     const inp = app.querySelector(`input[data-act=hpamt][data-id="${id}"]`);
     const n = Math.abs(Number(inp && inp.value) || 0);
@@ -915,11 +945,11 @@ function libRow(m, tgt) {
       <span class="badge">Lvl ${esc(m.level || "–")}</span>
       ${m.type !== "standard" ? `<span class="badge ${m.type}">${cap(m.type)}</span>` : ""}
       ${m.armor && m.armor !== "none" ? `<span class="badge armor ${m.armor}">${cap(m.armor)}</span>` : ""}
-      ${m.gmg ? `<span class="badge src">GMG</span>` : ""}
+      ${m.gmg ? `<span class="badge src">GMG</span>` : ""}${m.house ? `<span class="badge src">House</span>` : ""}
       <span class="lbtns">
         <button data-act="liblink" data-nid="${m.nid}" ${tgt ? "" : "disabled"} title="Link to the selected tokens">Link</button>
         <button data-act="liblinkadd" data-nid="${m.nid}" ${tgt ? "" : "disabled"} title="Link, then add to the initiative">Link + Add</button>
-        ${m.gmg ? "" : `<button class="x" data-act="libdel" data-nid="${m.nid}" title="Remove from library">✕</button>`}
+        ${m.gmg || m.house ? "" : `<button class="x" data-act="libdel" data-nid="${m.nid}" title="Remove from library">✕</button>`}
       </span>
     </div>
     ${open ? `<div class="stat">${statHtml(m)}</div>` : ""}
@@ -1041,7 +1071,10 @@ app.addEventListener("keydown", (ev) => {
   const el = ev.target;
   if (ev.key !== "Enter") return;
   if (el.dataset.act === "libpaste") handleLib("libadd", el);
-  if (el.dataset.act === "hpamt") handle(ev.shiftKey ? "heal" : "dmg", el);
+  if (el.dataset.act === "hpamt") {
+    const e = state && find(state, el.dataset.id);
+    handle(e && !e.maxHp ? "setmax" : ev.shiftKey ? "heal" : "dmg", el);
+  }
 });
 app.addEventListener("input", (ev) => {
   const el = ev.target;

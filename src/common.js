@@ -725,10 +725,40 @@ export async function findOfficial(name) {
 // The Game Master's Guide bestiary (names only; stat blocks come from nimble.nexus).
 export const GMG_NAMES = ["Bandit Minion", "Goblin Minion", "Kobold Minion", "Snakeman Minion", "Bandit", "Goblin", "Kobold", "Skeleton", "Stenchling", "Stirge", "Briarbane Seedling", "Kobold Sneak", "Zombie", "Bandit Hunter", "Cultist", "Tiny Mimic", "Gray Ooze", "Briarbane Acidpod", "Gnoll", "Worg", "Kobold Clanger", "Kobold Trapper", "Kobold Denwarden", "Snakeman", "Ghoul", "Bandit Assassin", "Bandit Bruiser", "Small Mimic", "Briarbane Tangler", "Bugbear", "Goblin Taskmaster", "Goblin Ratrider", "Blue Drake", "Giant Spider", "Fanatic", "Specter", "Bandit Captain", "Bandit Mage", "Spiny Fiend", "Ochre Jelly", "Gnoll Packleader", "Griffon", "Cobra Captain", "Ettercap", "Doomsayer", "Briarbane Rootbreaker", "Ogre Zombie", "Greater Stirge", "Medium Mimic", "Duskprowler", "Mummy", "Nestweaver", "Basilisk", "Black Pudding", "Druid", "Giant Cobra", "Giant Zombie", "Bulette", "Troll", "Wraith", "Umber Hulk", "Elder Ooze", "Hill Giant", "Cloaker", "Glabrezu", "Treant", "Great Worm", "Roc", "Mummy Lord", "Alaric Draegoth, the Crimson Count", "Azriel, Lord of Pain & Flame", "Dravok, All-Seeing Tyrant", "Florindris, Bane of the Forest", "General Flameheart", "Gloomwing the Cruel", "Grimbeak, the Unyielding", "Nalzar, Apex Predator", "Pudge the Blunderer", "Queen Aranya, Broodmother", "Ravager of the Lowlands", "Caerys, the Hollow Star", "Thorn Quickblade", "Titan of the Deep Woods", "Ul'vek, Psionic Despot", "Vael, Undying Necromancer", "Wax Golem", "Ooze Minion", "Elemental Fireling"];
 
+// House stat blocks: monsters the table uses that aren't on nimble.nexus. Always in the library, kept up to date from here.
+export const HOUSE_MONSTERS = [
+  {
+    nid: "house-greenthumb-lichling", house: true,
+    name: "Greenthumb, Lichling", level: "3", type: "legendary", size: "", kind: "Botanical Wizard",
+    hp: 0, hpPerHero: 40, armor: "none", speed: 4, moves: [{ mode: "", speed: 4 }], nact: 1,
+    saves: { int: 1, wil: 1 },
+    abilities: [],
+    instructions: "Legendary: after each hero's turn, choose one (rec. alternate).",
+    actions: [
+      { name: "Briarmancy", desc: "Move 4. Summon 1 plant minion per hero (each moves and attacks for 1d4 damage at the end of every round).", count: 0 },
+      { name: "Thorn Shot", desc: "Move 4. (Range 8) 2d4+8.", count: 0 },
+    ],
+    bloodied: "Thorny Roots. All heroes make a DC 11 DEX save or suffer 2d4 damage and are Restrained; half damage on a save (escape: DC 11 STR or DEX, or any slashing or radiant damage).",
+    lastStand: "Barkskin. Greenthumb regains 10/hero HP and Heavy armor. Being hit degrades the armor (Heavy, then Medium, then none). He can also choose twice each turn.",
+    members: [], resist: "", vuln: "",
+  },
+  {
+    nid: "house-greenthumb-plant", house: true,
+    name: "Greenthumb's Plant", level: "", type: "minion", size: "", kind: "Plant",
+    hp: 0, hpPerHero: 0, armor: "none", speed: 6, moves: [{ mode: "", speed: 6 }], nact: 1,
+    saves: null, abilities: [],
+    instructions: "Summoned by Greenthumb's Briarmancy.",
+    actions: [{ name: "Grasping Thorns", desc: "At the end of every round: moves and attacks for 1d4 damage.", count: 0 }],
+    bloodied: "", lastStand: "", members: [], resist: "", vuln: "",
+  },
+];
+
 // ---------- library (GM's browser) ----------
 export function loadLibrary() {
-  try { const v = JSON.parse(localStorage.getItem(LIB_KEY) || "null"); if (v && v.monsters) return v; } catch (_) {}
-  return { monsters: {}, gmg: false };
+  let lib = { monsters: {}, gmg: false };
+  try { const v = JSON.parse(localStorage.getItem(LIB_KEY) || "null"); if (v && v.monsters) lib = v; } catch (_) {}
+  for (const m of HOUSE_MONSTERS) lib.monsters[m.nid] = { ...m };
+  return lib;
 }
 export function saveLibrary(lib) {
   try { localStorage.setItem(LIB_KEY, JSON.stringify(lib)); } catch (_) {}
